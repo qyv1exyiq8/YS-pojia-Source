@@ -1,0 +1,1268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YS pojia</title>
+<script>
+/* 首屏前先把主题落到 <html>：深色系统上若不预置，会闪一下白底再变深。
+   与 theme.js 的键名必须一致（ysn.palette / ysn.scheme）；这里只做最小
+   同步逻辑，正式状态由 theme.js 接管。 */
+(function () {
+  try {
+    var p = localStorage.getItem("ysn.palette");
+    var s = localStorage.getItem("ysn.scheme");
+    if (p !== "dsw" && p !== "极光青") p = "dsw";
+    if (s !== "system" && s !== "light" && s !== "dark") s = "system";
+    var dark = s === "dark" || (s === "system" &&
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    var root = document.documentElement;
+    root.dataset.palette = p;
+    root.dataset.scheme = dark ? "dark" : "light";
+    root.style.colorScheme = dark ? "dark" : "light";
+  } catch (e) { /* localStorage 不可用：退回 CSS 默认（dsw × light） */ }
+})();
+</script>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════
+   YS pojia 设计系统 —— 界面视觉规范
+
+   取值基准：
+     · 字号阶梯   20（大数字）/ 14（面板标题）/ 13（正文·tab·卡片标题）
+                  / 12（小标题）/ 11（说明·计数·代码）/ 10.5（徽标）
+     · 圆角       xs 4 / sm 8 / md 12 / lg 16
+     · 卡片       0.5px 描边 + 12px 圆角 + 12px 14px 内距，卡间距 10
+     · tab        13px / 20px，padding 7px 1px 9px，间距 18px，
+                  激活项 primary + 2px 底部指示条（圆角 2px 2px 0 0）
+     · 状态       颜色 + 图标 + 文字三重表达，永不只靠颜色
+
+   颜色全部走 --dsw-alias-* 语义 token，与 DSH 宿主主题同名，
+   便于用户在两边对照时不出戏。字面色值只出现在品牌图标里。
+   ═══════════════════════════════════════════════════════════════════════ */
+/* ── 主题矩阵：调色板 × 明暗 ────────────────────────────────────────
+   两个正交维度，由 [data-palette] + [data-scheme] 两个属性组合：
+     palette  dsw | aurora      —— 色相（原生蓝 / 青绿）
+     scheme   light | dark      —— 明度（system 由 JS 解析后落到这两个值）
+
+   为什么不用六套独立主题块：色相与明度任一处改动都要同步到六个地方，
+   必然漏。这里 4 组 token 组合出 6 种用户可见状态。
+
+   对比度（WCAG 2.1 AA）：正文 ≥4.5:1，控件边框 ≥3:1。
+   深色档按 WCAG 2.1 AA 实测校准：正文 ≥4.5:1、控件边框 ≥3:1，
+   并为拉开层级差单独调过背景阶梯（详见 tools/darkcheck.mjs）。
+   ─────────────────────────────────────────────────────────────────── */
+
+:root,
+:root[data-palette="dsw"][data-scheme="light"] {
+  color-scheme: light;
+
+  /* ── 底与层：柔白不刺眼，卡片纯白上浮一层 ──
+     页面底 #F7F7F7 比纯白护眼；卡片 #FFFFFF 亮一层。
+     layer-2/3 依次压深一档，保证嵌套面板层级可见。 */
+  --dsw-alias-bg-base:            #f7f7f7;
+  --dsw-alias-bg-layer-1:         #ffffff;
+  --dsw-alias-bg-layer-2:         #fbfbfb;
+  --dsw-alias-bg-layer-3:         #ffffff;
+  --dsw-alias-bg-module-platform: #ececec;
+  --dsw-alias-settings-card-fill:   #ffffff;
+  --dsw-alias-settings-card-stroke: #e4e4e4;
+  --dsw-alias-markdown-code-block: #f2f2f2;
+
+  /* ── 描边四阶：l2 用用户指定的 #E4E4E4 ── */
+  --dsw-alias-border-l1: #eaeaea;
+  --dsw-alias-border-l2: #e4e4e4;
+  --dsw-alias-border-l3: #767676;
+  --dsw-alias-border-l4: #d8d8d8;
+
+  /* ── 文字三阶：深灰黑不生硬 ──
+     主文本 #111111 在页面底 17.63:1 / 在卡片 18.88:1（AAA）
+     次要 #666666 在页面底 5.36:1（AA）
+     占位 #8C8C8C 在页面底 3.14:1 —— 过 3:1 非文本线，仍明显弱于次要文字 */
+  --dsw-alias-label-primary:   #111111;
+  --dsw-alias-label-secondary: #666666;
+  --dsw-alias-label-tertiary:  #8c8c8c;
+  --dsw-alias-label-primary-foreground: #ffffff;
+  /* 禁用态：用户指定 #AAAAAA */
+  --dsw-alias-label-disabled: #aaaaaa;
+
+  --dsw-alias-interactive-bg-hover:  rgba(17,17,17,.05);
+  --dsw-alias-interactive-bg-active: rgba(17,17,17,.09);
+
+  /* ── 状态色：按柔白底重新校对比度（均 ≥4.5:1）── */
+  --dsw-alias-state-success-primary:   #15803d;
+  --dsw-alias-state-success-secondary: rgba(21,128,61,.10);
+  --dsw-alias-state-warn-primary:      #92400e;
+  --dsw-alias-state-warn-secondary:    rgba(146,64,14,.10);
+  --dsw-alias-state-error-primary:     #b91c1c;
+  --dsw-alias-state-error-secondary:   rgba(185,28,28,.10);
+  /* 主按钮 #2570E8：白字对比 4.60:1（AA 达标）*/
+  --dsw-alias-state-business-primary:  #2570e8;
+  --dsw-alias-button-primary-fill:     #2570e8;
+  --dsw-alias-button-secondary-fill:   #ececec;
+
+  --dsw-alias-scrollbar-bg-l2:    rgba(17,17,17,.20);
+  --dsw-alias-scrollbar-hover-l2: rgba(17,17,17,.32);
+}
+
+:root[data-palette="dsw"][data-scheme="dark"] {
+  color-scheme: dark;
+
+  /* ── 底与层：中性近黑，层级靠亮度差而不是色相 ──
+     页面底 #0A0A0A 是「干净的近黑」；卡片 #141414 亮一层分出层级。
+     layer-2/3 在卡片色上再逐级 +4/ +8，保证嵌套面板也看得出层次。 */
+  --dsw-alias-bg-base:            #0a0a0a;
+  --dsw-alias-bg-layer-1:         #141414;
+  --dsw-alias-bg-layer-2:         #181818;
+  --dsw-alias-bg-layer-3:         #1c1c1c;
+  --dsw-alias-bg-module-platform: #202020;
+  --dsw-alias-settings-card-fill:   #141414;
+  --dsw-alias-settings-card-stroke: #222222;
+  --dsw-alias-markdown-code-block: #101010;
+
+  /* ── 描边四阶：l1 是极淡分隔（#222222），l3 为控件边框需 ≥3:1 ── */
+  --dsw-alias-border-l1: #1a1a1a;
+  --dsw-alias-border-l2: #222222;
+  --dsw-alias-border-l3: #6e6e6e;
+  --dsw-alias-border-l4: #2e2e2e;
+
+  /* ── 文字三阶：柔白避开刺眼纯白 ──
+     主文本 #EDEDED 在页面底 16.91:1 / 在卡片 15.74:1（AAA）
+     次要 #999999 在页面底 6.95:1（AA）
+     占位 #6E6E6E 在页面底 3.88:1 / 卡片上 3.61:1 —— 仅用于占位与禁用提示 */
+  --dsw-alias-label-primary:   #ededed;
+  --dsw-alias-label-secondary: #999999;
+  --dsw-alias-label-tertiary:  #6e6e6e;
+  --dsw-alias-label-primary-foreground: #ffffff;
+  /* 禁用态：用户指定 #505050 */
+  --dsw-alias-label-disabled: #505050;
+
+  /* ── 交互：hover/active 用白色低透明度，在近黑上不会脏 ── */
+  --dsw-alias-interactive-bg-hover:  rgba(255,255,255,.07);
+  --dsw-alias-interactive-bg-active: rgba(255,255,255,.12);
+
+  /* ── 状态色：用户未指定，按新底色重新校对比度（均 ≥4.5:1）── */
+  --dsw-alias-state-success-primary:   #4ade80;
+  --dsw-alias-state-success-secondary: rgba(74,222,128,.15);
+  --dsw-alias-state-warn-primary:      #fbbf24;
+  --dsw-alias-state-warn-secondary:    rgba(251,191,36,.15);
+  --dsw-alias-state-error-primary:     #f87171;
+  --dsw-alias-state-error-secondary:   rgba(248,113,113,.15);
+  /* 强调色用 #2B7FFF（在近黑上 5.26:1，达标）；
+     但「填充按钮上叠白字」只有 3.76:1，读起来吃力 —— 按钮填充单独压到
+     #2470F0，白字 4.52:1 达 AA。两个角色分开取值是故意的：
+     强调色要亮、按钮要能读清白字，这是两个不同目标。 */
+  --dsw-alias-state-business-primary:  #2b7fff;
+  --dsw-alias-button-primary-fill:     #2470f0;
+  --dsw-alias-button-secondary-fill:   #202020;
+
+  --dsw-alias-scrollbar-bg-l2:    rgba(255,255,255,.18);
+  --dsw-alias-scrollbar-hover-l2: rgba(255,255,255,.30);
+}
+
+/* ── 极光青调色板：青绿强调 ──────────────────────────────────────
+   底色与 DSW 原生一致，只换强调色相：浅色 #0f766e / 深色 #4dd4c0。 */
+:root[data-palette="aurora"][data-scheme="light"] {
+  color-scheme: light;
+
+  /* 与 dsw 浅色同一套柔白底，只换强调色相 */
+  --dsw-alias-bg-base:            #f7f7f7;
+  --dsw-alias-bg-layer-1:         #ffffff;
+  --dsw-alias-bg-layer-2:         #fbfbfb;
+  --dsw-alias-bg-layer-3:         #ffffff;
+  --dsw-alias-bg-module-platform: #ececec;
+  --dsw-alias-settings-card-fill:   #ffffff;
+  --dsw-alias-settings-card-stroke: #e4e4e4;
+  --dsw-alias-markdown-code-block: #f2f2f2;
+
+  --dsw-alias-border-l1: #eaeaea;
+  --dsw-alias-border-l2: #e4e4e4;
+  --dsw-alias-border-l3: #767676;
+  --dsw-alias-border-l4: #d8d8d8;
+
+  --dsw-alias-label-primary:   #111111;
+  --dsw-alias-label-secondary: #666666;
+  --dsw-alias-label-tertiary:  #8c8c8c;
+  --dsw-alias-label-primary-foreground: #ffffff;
+  --dsw-alias-label-disabled: #aaaaaa;
+
+  --dsw-alias-interactive-bg-hover:  rgba(17,17,17,.05);
+  --dsw-alias-interactive-bg-active: rgba(17,17,17,.09);
+
+  --dsw-alias-state-success-primary:   #15803d;
+  --dsw-alias-state-success-secondary: rgba(21,128,61,.10);
+  --dsw-alias-state-warn-primary:      #92400e;
+  --dsw-alias-state-warn-secondary:    rgba(146,64,14,.10);
+  --dsw-alias-state-error-primary:     #b91c1c;
+  --dsw-alias-state-error-secondary:   rgba(185,28,28,.10);
+  /* 青绿强调：#0f766e 在柔白上 5.9:1 */
+  --dsw-alias-state-business-primary:  #0f766e;
+  --dsw-alias-button-primary-fill:     #0f766e;
+  --dsw-alias-button-secondary-fill:   #ececec;
+
+  --dsw-alias-scrollbar-bg-l2:    rgba(17,17,17,.20);
+  --dsw-alias-scrollbar-hover-l2: rgba(17,17,17,.32);
+}
+
+:root[data-palette="aurora"][data-scheme="dark"] {
+  color-scheme: dark;
+
+  /* 与 dsw 深色同一套中性近黑底，只换强调色相 */
+  --dsw-alias-bg-base:            #0a0a0a;
+  --dsw-alias-bg-layer-1:         #141414;
+  --dsw-alias-bg-layer-2:         #181818;
+  --dsw-alias-bg-layer-3:         #1c1c1c;
+  --dsw-alias-bg-module-platform: #202020;
+  --dsw-alias-settings-card-fill:   #141414;
+  --dsw-alias-settings-card-stroke: #222222;
+  --dsw-alias-markdown-code-block: #101010;
+
+  --dsw-alias-border-l1: #1a1a1a;
+  --dsw-alias-border-l2: #222222;
+  --dsw-alias-border-l3: #6e6e6e;
+  --dsw-alias-border-l4: #2e2e2e;
+
+  --dsw-alias-label-primary:   #ededed;
+  --dsw-alias-label-secondary: #999999;
+  --dsw-alias-label-tertiary:  #6e6e6e;
+  --dsw-alias-label-primary-foreground: #ffffff;
+  --dsw-alias-label-disabled: #505050;
+
+  --dsw-alias-interactive-bg-hover:  rgba(255,255,255,.07);
+  --dsw-alias-interactive-bg-active: rgba(255,255,255,.12);
+
+  --dsw-alias-state-success-primary:   #4ade80;
+  --dsw-alias-state-success-secondary: rgba(74,222,128,.15);
+  --dsw-alias-state-warn-primary:      #fbbf24;
+  --dsw-alias-state-warn-secondary:    rgba(251,191,36,.15);
+  --dsw-alias-state-error-primary:     #f87171;
+  --dsw-alias-state-error-secondary:   rgba(248,113,113,.15);
+  /* 青绿强调：#2DD4BF 在近黑上 9.7:1，白字贴上去也达标 */
+  --dsw-alias-state-business-primary:  #2dd4bf;
+  /* 填充按钮用 #0A8177（白字 4.75:1 达 AA）；强调色 #2DD4BF 太亮，贴白字读不清 */
+  --dsw-alias-button-primary-fill:     #0a8177;
+  --dsw-alias-button-secondary-fill:   #202020;
+
+  --dsw-alias-scrollbar-bg-l2:    rgba(255,255,255,.18);
+  --dsw-alias-scrollbar-hover-l2: rgba(255,255,255,.30);
+}
+
+/* 不随主题变化的常量 */
+:root {
+  --dsw-radius-xs: 4px;
+  --dsw-radius-sm: 8px;
+  --dsw-radius-md: 12px;
+  --dsw-radius-lg: 16px;
+  --ds-font-family-code: "Cascadia Code", Consolas, ui-monospace, monospace;
+  --ds-font-family-sans: "Segoe UI Variable Text","Segoe UI","Noto Sans SC","Microsoft YaHei UI",system-ui,sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { font-size: 13px; line-height: 1.5; font-family: var(--ds-font-family-sans);
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+html, body, #app { height: 100%; margin: 0; }
+body { background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary);
+  overflow: hidden; }
+
+/* ── 骨架：侧栏 + 主区（主区自己滚，视口不滚）────────────────────── */
+.shell { display: grid; grid-template-columns: 216px minmax(0,1fr); height: 100vh;
+  transition: grid-template-columns .16s ease; }
+/* 折叠态：只留 52px 图标条。用 grid-template-columns 过渡而不是改宽度，
+   因为侧栏是 grid 项，改宽度不会带动主区重排。 */
+.shell.collapsed { grid-template-columns: 52px minmax(0,1fr); }
+
+.sidebar { background: var(--dsw-alias-bg-base); border-right: 0.5px solid var(--dsw-alias-border-l2);
+  padding: 14px 10px 12px; display: flex; flex-direction: column; gap: 1px;
+  overflow-y: auto; overflow-x: hidden; }
+.shell.collapsed .sidebar { padding-left: 8px; padding-right: 8px; }
+/* 折叠时隐藏文字、分组标题、角标与状态目录，只留图标 */
+.shell.collapsed .brand-name,
+.shell.collapsed .brand-ver,
+.shell.collapsed .eyebrow,
+.shell.collapsed .nav-item > span:not([data-icon]),
+.shell.collapsed .nav-count,
+.shell.collapsed .side-foot,
+.shell.collapsed .side-ver { display: none; }
+.shell.collapsed .nav-item { justify-content: center; padding: 0; gap: 0; }
+.shell.collapsed .brand { padding: 0 0 14px; }
+.shell.collapsed .brand-row { justify-content: center; }
+.shell.collapsed .side-bottom { align-items: center; }
+
+.brand { padding: 0 10px 14px; }
+.brand-row { display: flex; align-items: center; gap: 8px; }
+.brand-mark { width: 30px; height: 30px; border-radius: var(--dsw-radius-sm); display: grid;
+  place-items: center; background: transparent; flex: none; overflow: hidden; }
+.brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.brand-name { font-size: 13.5px; font-weight: 650; letter-spacing: -.01em; }
+.brand-ver { font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); margin-top: 3px; padding-left: 34px; }
+
+.eyebrow { font-size: 11px; font-weight: 650; letter-spacing: .05em;
+  color: var(--dsw-alias-label-tertiary); padding: 13px 10px 4px; text-transform: uppercase; }
+
+.nav-item { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 10px;
+  border-radius: var(--dsw-radius-sm); color: var(--dsw-alias-label-secondary);
+  position: relative; cursor: pointer; border: 0; background: none; width: 100%;
+  text-align: left; font-size: 13px; font-family: inherit;
+  transition: background .1s, color .1s; }
+.nav-item:hover { background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary); }
+.nav-item.active { background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary); font-weight: 600; }
+.nav-item.active::before { content: ""; position: absolute; left: 0; top: 50%;
+  transform: translateY(-50%); width: 2px; height: 15px; border-radius: 2px;
+  background: var(--dsw-alias-state-business-primary); }
+.nav-item svg { flex: none; opacity: .82; }
+.nav-item.active svg { opacity: 1; }
+.nav-count { margin-left: auto; font-size: 11px; font-weight: 500;
+  color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
+.nav-item.active .nav-count { color: var(--dsw-alias-state-business-primary); }
+
+.side-foot { margin-top: auto; padding: 10px 10px 0; border-top: 0.5px solid var(--dsw-alias-border-l1);
+  font-size: 11px; line-height: 1.55; color: var(--dsw-alias-label-tertiary); }
+
+/* 左下角固定区：设置与状态目录。margin-top:auto 把它压到底部，
+   与上面的目标/关于导航之间留出明确空隙，不再混成一列。 */
+.side-bottom { margin-top: auto; padding-top: 10px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1); display: flex;
+  flex-direction: column; gap: 1px; }
+.side-bottom .side-foot { margin-top: 0; border-top: 0; padding: 8px 10px 0; }
+
+
+/* 侧栏折叠开关：放在底部、整行、带描边，足够显眼。
+   做成与 nav-item 同宽同高，展开态左对齐图标+文字，折叠态只留图标居中。 */
+.sb-toggle { display: flex; align-items: center; gap: 9px; width: 100%;
+  min-height: 32px; padding: 0 10px; margin-top: 6px;
+  border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm); background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary); cursor: pointer; font-family: inherit;
+  font-size: 12.5px; position: relative; transition: background .1s, color .1s, border-color .1s; }
+.sb-toggle:hover { background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  border-color: var(--dsw-alias-state-business-primary); }
+.sb-toggle:active { transform: translateY(0.5px); }
+.sb-toggle svg { flex: none; opacity: .9; }
+.shell.collapsed .sb-toggle { justify-content: center; padding: 0; gap: 0; }
+.shell.collapsed .sb-toggle .sb-toggle-label { display: none; }
+.sidebar { position: relative; }
+
+/* 悬浮小字提示：原生 title 有延迟且不可控，这里用自绘 tip。
+   用 fixed 定位跟随按钮，避免被侧栏的 overflow 裁掉。 */
+.tip { position: fixed; z-index: 60; padding: 3px 8px; border-radius: var(--dsw-radius-xs);
+  font-size: 11px; line-height: 16px; white-space: nowrap; pointer-events: none;
+  background: var(--dsw-alias-label-primary); color: var(--dsw-alias-bg-base);
+  opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s; }
+.tip.show { opacity: .96; transform: translateY(0); }
+
+/* 侧栏底部的注入器版本 */
+.side-ver { font-family: var(--ds-font-family-code); font-size: 11.5px;
+  color: var(--dsw-alias-label-tertiary); padding: 6px 10px 0; display: flex;
+  align-items: center; gap: 5px; }
+.side-ver b { font-weight: 600; color: var(--dsw-alias-label-secondary); }
+
+/* ── 主页面概览统计 ── */
+.hero { display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.hero-stats { display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 8px; margin-bottom: 14px; }
+@media (max-width: 880px) { .hero-stats { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+/* ── 侧栏内的软件快捷入口 ── */
+/* ── 侧栏软件分组：每组可自由展开/收起 ──
+   同一款软件装了多处时（两个 Trae、两个 WorkBuddy）归到一组，
+   组头可点开合，子项才是具体安装。只装一处的软件不出组头，直接显示。 */
+.side-group { display: flex; flex-direction: column; gap: 1px; }
+.sg-head { display: flex; align-items: center; gap: 7px; min-height: 29px;
+  padding: 0 8px 0 10px; border: 0; background: none; width: 100%;
+  cursor: pointer; font-family: inherit; font-size: 12.5px; text-align: left;
+  color: var(--dsw-alias-label-secondary); border-radius: var(--dsw-radius-xs);
+  position: relative; }
+.sg-head:hover { background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-secondary); }
+.sg-head .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 折叠箭头：展开朝下、收起朝右，靠 rotate 而不是换图标 */
+.sg-head .chev { flex: none; display: flex; transform: rotate(90deg);
+  transition: transform .14s ease; opacity: .7; }
+.side-group.collapsed .sg-head .chev { transform: rotate(0deg); }
+.sg-body { display: flex; flex-direction: column; gap: 1px; padding-left: 10px;
+  border-left: 1px solid var(--dsw-alias-border-l1); margin-left: 12px; }
+.side-group.collapsed .sg-body { display: none; }
+/* 折叠侧栏时：组头只留状态点，子项缩进去掉，全部居中 */
+.shell.collapsed .sg-head { justify-content: center; padding: 0; }
+.shell.collapsed .sg-head .nm,
+.shell.collapsed .sg-head .chev { display: none; }
+.shell.collapsed .sg-body { padding-left: 0; margin-left: 0; border-left: 0; }
+
+/* 「应用」按钮 + 展开箭头：横向排布，箭头贴在按钮右侧 */
+.nav-with-sub { display: flex; align-items: center; gap: 2px; }
+.nav-with-sub .nav-item { flex: 1; min-width: 0; }
+.nav-expander { width: 20px; height: 32px; flex: none; display: grid; place-items: center;
+  border: 0; background: none; cursor: pointer; padding: 0;
+  border-radius: var(--dsw-radius-xs); color: var(--dsw-alias-label-tertiary); }
+.nav-expander:hover { background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary); }
+.nav-expander span { display: flex; transform: rotate(90deg); transition: transform .15s ease; }
+.nav-expander.open span { transform: rotate(-90deg); }
+/* 折叠侧栏时箭头也一起收起（图标条里没有空间） */
+.shell.collapsed .nav-with-sub { display: none; }
+
+.side-apps { display: flex; flex-direction: column; gap: 1px; overflow: hidden; }
+/* 默认收起：高度 0 + 不可见。用 max-height 过渡而不是 display:none，
+   这样能做出「拉出」的动画；收起后仍保留在 DOM 里，状态不丢。 */
+.side-apps.collapsed { max-height: 0; opacity: 0; margin: 0; pointer-events: none; }
+.side-apps:not(.collapsed) { max-height: 640px; opacity: 1;
+  transition: max-height .2s ease, opacity .16s ease; }
+.side-app { display: flex; align-items: center; gap: 8px; min-height: 31px;
+  padding: 0 10px 0 12px; border-radius: var(--dsw-radius-sm); cursor: pointer;
+  border: 0; background: none; width: 100%; text-align: left; font-family: inherit;
+  font-size: 13px; color: var(--dsw-alias-label-secondary); position: relative; }
+.side-app:hover { background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary); }
+.side-app.active { background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary); font-weight: 600; }
+.side-app .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-app .badge { font-size: 10.5px; color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums; flex: none; }
+.shell.collapsed .side-app { justify-content: center; padding: 0; }
+.shell.collapsed .side-app .nm,
+.shell.collapsed .side-app .badge { display: none; }
+
+/* ── 配置页内的分节导航（每个软件独立）───────────────────────── */
+.cfg-tabs { display: flex; gap: 2px; border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  margin-bottom: 12px; overflow-x: auto; }
+.cfg-tab { border: 0; background: none; font-family: inherit; font-size: 12.5px;
+  color: var(--dsw-alias-label-secondary); padding: 7px 11px 8px; cursor: pointer;
+  border-bottom: 2px solid transparent; white-space: nowrap; display: flex;
+  align-items: center; gap: 6px; }
+.cfg-tab:hover { color: var(--dsw-alias-label-primary); }
+.cfg-tab.active { color: var(--dsw-alias-state-business-primary); font-weight: 600;
+  border-bottom-color: var(--dsw-alias-state-business-primary); }
+.cfg-tab .nav-count { margin-left: 2px; }
+.cfg-pane.hidden { display: none; }
+
+.main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+
+.topbar { flex: none; background: var(--dsw-alias-bg-layer-1);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2); height: 38px;
+  display: flex; align-items: center; justify-content: space-between; padding: 0 16px; gap: 12px; }
+.crumb { font-size: 12.5px; color: var(--dsw-alias-label-tertiary); display: flex;
+  gap: 6px; align-items: center; min-width: 0; }
+.crumb .sep { color: var(--dsw-alias-border-l3); }
+.crumb .here { color: var(--dsw-alias-label-primary); font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 顶栏状态胶囊：颜色 + 圆点 + 文字 */
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+  padding: 2px 9px; border-radius: 999px; border: 0.5px solid var(--dsw-alias-border-l2);
+  color: var(--dsw-alias-label-secondary); white-space: nowrap; flex: none; }
+/* ══ 状态点：全站统一的动态组件 ══════════════════════════════════════
+   侧栏软件行 / 分组头 / 应用卡 / 备份列表 / 状态栏都用这一套。
+   语义固定：绿=已注入或正常，黄=部分/警告，红=错误/未安装，灰=未知。
+
+   动态效果全用 CSS（不占主线程，UI 卡顿也不影响动画）：
+     1. 静态光晕：box-shadow 给同色微光，深色底上也立得住
+     2. 呼吸：绿/黄/红缓慢脉动 2.6s；灰点**不动** ——
+        静止状态不该持续吸引注意力，只有「需要注意」的才脉动
+     3. 进行中：.busy 用中心点 + 外圈涟漪，表示操作正在跑
+   prefers-reduced-motion 下关闭全部动画，只留颜色区分。 */
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none;
+  background: var(--dsw-alias-label-tertiary); position: relative;
+  color: var(--dsw-alias-label-tertiary); }
+.dot.ok   { background: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary); }
+.dot.warn { background: var(--dsw-alias-state-warn-primary);    color: var(--dsw-alias-state-warn-primary); }
+.dot.err  { background: var(--dsw-alias-state-error-primary);   color: var(--dsw-alias-state-error-primary); }
+.dot.biz  { background: var(--dsw-alias-state-business-primary); color: var(--dsw-alias-state-business-primary); }
+.dot.idle { background: var(--dsw-alias-label-tertiary);        color: var(--dsw-alias-label-tertiary); }
+
+/* 光晕 + 呼吸（用 currentColor 继承上面的语义色，一处定义全站生效） */
+.dot.ok, .dot.warn, .dot.err, .dot.biz {
+  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 20%, transparent); }
+@keyframes dotBreath {
+  0%, 100% { box-shadow: 0 0 0 2px   color-mix(in srgb, currentColor 20%, transparent); }
+  50%      { box-shadow: 0 0 0 3.5px color-mix(in srgb, currentColor 9%,  transparent); }
+}
+.dot.pulse { animation: dotBreath 2.6s ease-in-out infinite; }
+
+/* 进行中：外圈涟漪 */
+@keyframes dotRipple {
+  0%   { transform: scale(1);  opacity: .5; }
+  100% { transform: scale(3);  opacity: 0; }
+}
+.dot.busy::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: currentColor; animation: dotRipple 1.4s ease-out infinite; }
+.dot.busy { background: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .dot.pulse, .dot.busy::after { animation: none; }
+}
+
+/* 页面容器：自己滚 */
+.page { flex: 1; overflow-y: auto; padding: 16px 18px 40px; min-height: 0; }
+.page-inner { max-width: 880px; margin: 0 auto; }
+.page-wide .page-inner { max-width: none; }
+
+h1.page-title { font-size: 17px; letter-spacing: -.015em; line-height: 1.2;
+  margin: 0 0 4px; font-weight: 650; }
+.page-sub { color: var(--dsw-alias-label-secondary); font-size: 12.5px; line-height: 1.55;
+  margin: 0 0 14px; max-width: 64ch; }
+
+/* ── 工作台面板 ──────────────────────────────────────────────────── */
+.wb { display: flex; flex-direction: column; min-height: 0; }
+.wb-head { padding: 0 0 0; border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+  margin-bottom: 0; }
+.wb-title-row { display: flex; align-items: baseline; gap: 6px; }
+.wb-title { font-size: 14px; font-weight: 600; line-height: 1.4; }
+.wb-ver { font-size: 11px; color: var(--dsw-alias-label-tertiary);
+  font-family: var(--ds-font-family-code); }
+.wb-sub { margin-top: 2px; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+
+/* tab：13px / 20px，激活项 2px 下划线，计数 11px tertiary */
+.wb-tabs { display: flex; gap: 18px; margin-top: 10px; overflow-x: auto;
+  scrollbar-width: none; }
+.wb-tabs::-webkit-scrollbar { display: none; }
+.wb-tab { position: relative; padding: 7px 1px 9px; border: 0; background: none;
+  font-size: 13px; line-height: 20px; font-weight: 400; font-family: inherit;
+  color: var(--dsw-alias-label-tertiary); cursor: pointer; white-space: nowrap;
+  transition: color .1s; }
+.wb-tab:hover { color: var(--dsw-alias-label-primary); }
+.wb-tab[aria-selected="true"] { color: var(--dsw-alias-label-primary); font-weight: 500; }
+.wb-tab .badge { margin-left: 4px; font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); font-variant-numeric: tabular-nums; }
+.wb-tab .bar { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  border-radius: 2px 2px 0 0; background: var(--dsw-alias-label-primary); }
+.wb-body { padding: 12px 0 0; display: flex; flex-direction: column; gap: 10px;
+  animation: fade .12s ease-out both; }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .wb-body { animation: none !important; }
+  * { transition: none !important; }
+}
+
+/* ── 卡片（对齐 S.card）───────────────────────────────────────────── */
+.card { background: var(--dsw-alias-settings-card-fill);
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-md); padding: 12px 14px; }
+.card + .card { margin-top: 0; }
+.card.flush { padding: 0; overflow: hidden; }
+.card-title { font-size: 13px; font-weight: 600; margin: 0;
+  color: var(--dsw-alias-label-primary); }
+.card-body { font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.caption { font-size: 11.5px; line-height: 17px; color: var(--dsw-alias-label-secondary); }
+.label { font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-tertiary); }
+
+.card-head { display: flex; align-items: center; gap: 8px; }
+.card-head .spacer { flex: 1; }
+
+/* 统计块 */
+.stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 10px; margin-top: 12px; }
+.stat-grid.two { grid-template-columns: repeat(2, minmax(0,1fr)); }
+.stat-grid.four { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.stat { padding: 9px 11px; border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l1); min-width: 0; }
+.stat-label { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }
+.stat-value { margin-top: 2px; font-size: 20px; font-weight: 500; line-height: 26px;
+  font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-primary); }
+.stat-hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); margin-top: 1px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tone-success { color: var(--dsw-alias-state-success-primary); }
+.tone-warn    { color: var(--dsw-alias-state-warn-primary); }
+.tone-error   { color: var(--dsw-alias-state-error-primary); }
+.tone-info    { color: var(--dsw-alias-state-business-primary); }
+.tone-muted   { color: var(--dsw-alias-label-tertiary); }
+
+/* 徽标（对齐 S.pill）*/
+.tag { display: inline-flex; align-items: center; padding: 1px 6px; border-radius: var(--dsw-radius-xs);
+  font-size: 10.5px; line-height: 17px; font-weight: 500; white-space: nowrap;
+  color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-module-platform);
+  border: none; }
+.tag.ok    { color: var(--dsw-alias-state-success-primary);
+  background: var(--dsw-alias-state-success-secondary); }
+.tag.warn  { color: var(--dsw-alias-state-warn-primary);
+  background: var(--dsw-alias-state-warn-secondary); }
+.tag.err   { color: var(--dsw-alias-state-error-primary);
+  background: var(--dsw-alias-state-error-secondary); }
+.tag.info  { color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent); }
+.tag.code  { font-family: var(--ds-font-family-code); font-size: 11px; }
+
+/* ── 档位行（单选式）────────────────────────────────────────────── */
+.prof-list { display: flex; flex-direction: column; gap: 8px; }
+.prof-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  padding: 10px 12px; border-radius: var(--dsw-radius-md); cursor: pointer;
+  color: inherit; font-family: inherit; font-size: 13px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  background: var(--dsw-alias-settings-card-fill);
+  transition: background .1s, border-color .1s; }
+.prof-row:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.prof-row[data-active="1"] { border-color: var(--dsw-alias-state-success-primary); cursor: default; }
+.prof-row:disabled { cursor: default; }
+.prof-row[data-active="0"]:disabled { opacity: .6; }
+.prof-radio { width: 16px; height: 16px; border-radius: 999px; flex: none;
+  border: 1.5px solid var(--dsw-alias-border-l3); display: grid; place-items: center; }
+.prof-row[data-active="1"] .prof-radio { border-color: var(--dsw-alias-state-success-primary); }
+.prof-radio i { width: 8px; height: 8px; border-radius: 999px;
+  background: var(--dsw-alias-state-success-primary); display: block; }
+.prof-main { flex: 1; min-width: 0; }
+.prof-name-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.prof-name { font-size: 13px; font-weight: 500; color: var(--dsw-alias-label-primary); }
+.prof-id { font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); }
+.prof-desc { display: block; margin-top: 2px; font-size: 11px; line-height: 16px;
+  color: var(--dsw-alias-label-tertiary); }
+.prof-act { flex: none; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+.prof-row[data-active="1"] .prof-act { color: var(--dsw-alias-state-success-primary); font-weight: 500; }
+
+/* ── 通用行（对齐 .hm-row）───────────────────────────────────────── */
+.row-list { display: flex; flex-direction: column; gap: 1px; }
+.row-item { display: flex; align-items: center; gap: 8px; padding: 5px 6px;
+  border-radius: var(--dsw-radius-xs); transition: background .1s; }
+.row-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.row-dot { width: 6px; height: 6px; border-radius: 999px; flex: none; }
+.mono { font-family: var(--ds-font-family-code);
+  font-variant-ligatures: none; text-rendering: auto; }
+.muted { color: var(--dsw-alias-label-tertiary); }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+/* ── 终端块 ──────────────────────────────────────────────────────── */
+.term { border-radius: var(--dsw-radius-md); overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-markdown-code-block); }
+.term-head { display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.term-dots { display: flex; gap: 5px; }
+.term-dots i { width: 7px; height: 7px; border-radius: 999px; opacity: .8; display: block; }
+.term-name { margin-left: 4px; font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); }
+.term-body { padding: 10px 12px; font-family: var(--ds-font-family-code); font-size: 11px;
+  line-height: 18px; max-height: 260px; overflow-y: auto; }
+.term-line { display: flex; gap: 8px; }
+.term-line > b { flex: none; font-weight: 400; }
+.term-line > span { color: var(--dsw-alias-label-secondary); word-break: break-word; }
+
+/* ── 按钮 ─────────────────────────────────────────────────────────── */
+.btn { appearance: none; border: 0.5px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
+  font-size: 12.5px; font-family: inherit; min-height: 28px; padding: 0 11px;
+  border-radius: var(--dsw-radius-sm); cursor: pointer; display: inline-flex;
+  align-items: center; justify-content: center; gap: 6px;
+  transition: background .1s, border-color .1s, color .1s; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--dsw-alias-button-primary-fill);
+  border-color: transparent; color: var(--dsw-alias-label-primary-foreground); font-weight: 500; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.btn.danger { border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 48%, transparent);
+  color: var(--dsw-alias-state-error-primary); }
+.btn.danger:hover:not(:disabled) { background: var(--dsw-alias-state-error-secondary); }
+.btn.sm { min-height: 24px; font-size: 11.5px; padding: 0 8px; }
+.btn.xs { min-height: 21px; font-size: 11px; padding: 0 7px; border-radius: var(--dsw-radius-xs); }
+.btn.ghost { border-color: transparent; background: transparent;
+  color: var(--dsw-alias-label-secondary); }
+.btn.ghost:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary); }
+.btn.on { border-color: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent); }
+
+/* ── 输入 ─────────────────────────────────────────────────────────── */
+.input { width: 100%; height: 28px; padding: 0 8px; border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l3); background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary); font-size: 12.5px; font-family: inherit; outline: none; }
+.input:focus { border-color: var(--dsw-alias-state-business-primary); }
+select.input { cursor: pointer; }
+
+/* ── 主题切换器（顶栏右侧）────────────────────────────────────────── */
+.theme-btn { display: inline-flex; align-items: center; gap: 5px; height: 24px;
+  padding: 0 8px; border-radius: var(--dsw-radius-sm);
+  border: 0.5px solid var(--dsw-alias-border-l2); background: transparent;
+  color: var(--dsw-alias-label-secondary); font-size: 11.5px; font-family: inherit;
+  cursor: pointer; white-space: nowrap;
+  transition: background .1s, border-color .1s, color .1s; }
+.theme-btn:hover { background: var(--dsw-alias-interactive-bg-hover);
+  border-color: var(--dsw-alias-border-l3); color: var(--dsw-alias-label-primary); }
+.theme-btn svg { flex: none; opacity: .8; }
+.theme-btn:active { background: var(--dsw-alias-interactive-bg-active); }
+
+/* ── 状态栏：已隐藏（用户要求不显示底部那一行信息）────────────── */
+/* 用 display:none 覆盖下方原 .statusbar 样式（CSS 后者被此规则覆盖） */
+.statusbar { display: none !important; }
+/* ── 状态栏原样式（备用，display 被上方规则覆盖为 none）───────── */
+.statusbar { flex: none; display: flex; align-items: center; gap: 14px;
+  height: 24px; padding: 0 14px; background: var(--dsw-alias-bg-layer-1);
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); white-space: nowrap; overflow: hidden; }
+.statusbar .sb-item { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.statusbar .sb-item.trunc { overflow: hidden; text-overflow: ellipsis; }
+.statusbar .sb-push { margin-left: auto; }
+
+/* ── 更新卡 ───────────────────────────────────────────────────────── */
+.upd-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.upd-row:last-child { border-bottom: 0; }
+.upd-k { width: 76px; flex: none; font-size: 11.5px; color: var(--dsw-alias-label-tertiary); }
+.upd-v { flex: 1; min-width: 0; font-size: 12px; line-height: 18px; }
+.upd-notes { margin-top: 8px; padding: 9px 11px; border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-markdown-code-block);
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  font-size: 11.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+  max-height: 180px; overflow-y: auto; color: var(--dsw-alias-label-secondary); }
+
+/* ── 提示条 ───────────────────────────────────────────────────────── */
+.alert { border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm);
+  padding: 8px 11px; font-size: 12px; line-height: 1.55; display: flex; gap: 8px;
+  align-items: flex-start; }
+.alert svg { flex: none; margin-top: 1px; }
+.alert.warn { background: var(--dsw-alias-state-warn-secondary);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 34%, transparent);
+  color: var(--dsw-alias-state-warn-primary); }
+.alert.err { background: var(--dsw-alias-state-error-secondary);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-error-primary) 34%, transparent);
+  color: var(--dsw-alias-state-error-primary); }
+.alert.ok { background: var(--dsw-alias-state-success-secondary);
+  border-color: color-mix(in oklab, var(--dsw-alias-state-success-primary) 34%, transparent);
+  color: var(--dsw-alias-state-success-primary); }
+.alert.info { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); }
+
+/* ── 空态 ────────────────────────────────────────────────────────── */
+.empty { display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; padding: 26px 16px; text-align: center; }
+.empty-icon { color: var(--dsw-alias-label-tertiary); display: flex; }
+.empty-title { font-size: 13px; color: var(--dsw-alias-label-secondary); }
+.empty-hint { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); max-width: 280px; }
+
+/* ── 应用卡 ───────────────────────────────────────────────────────── */
+.app-list { display: flex; flex-direction: column; gap: 10px; }
+.app-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill);
+  cursor: pointer; transition: border-color .1s, background .1s; }
+.app-card:hover { border-color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-2); }
+.app-card.selected { border-color: var(--dsw-alias-state-business-primary); }
+/* 应用图标容器：承载真实 PNG（透明底）。
+   不给色底——PNG 本身带图形，加底色会把去背效果又盖回去。
+   极淡描边让浅色图标在浅背景上有边界。 */
+.app-icon { width: 36px; height: 36px; border-radius: var(--dsw-radius-sm); display: grid;
+  place-items: center; flex: none; overflow: hidden; background: transparent;
+  border: 0.5px solid var(--dsw-alias-border-l1); }
+.app-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.app-icon svg { display: block; }
+.app-main { flex: 1; min-width: 0; }
+.app-name { font-weight: 600; font-size: 13px; display: flex; align-items: center;
+  gap: 7px; flex-wrap: wrap; }
+.app-path { font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); margin-top: 2px; word-break: break-all; line-height: 1.45; }
+.app-tags { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+
+/* ── 配置页 ───────────────────────────────────────────────────────── */
+.cfg-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.back-row { margin-bottom: 12px; }
+.kv { display: grid; grid-template-columns: 88px minmax(0,1fr); gap: 5px 12px;
+  font-size: 12px; margin: 0; }
+.kv dt { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
+.kv dd { margin: 0; font-family: var(--ds-font-family-code); font-size: 11.5px;
+  word-break: break-all; line-height: 1.5; }
+.kv dd.plain { font-family: inherit; font-size: 12px; }
+.cfg-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.logbox { font-family: var(--ds-font-family-code); font-size: 11px; line-height: 1.6;
+  background: var(--dsw-alias-markdown-code-block);
+  border: 0.5px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-sm);
+  padding: 9px 11px; max-height: 200px; overflow: auto; white-space: pre-wrap;
+  word-break: break-all; color: var(--dsw-alias-label-secondary); margin-top: 12px; }
+
+
+/* ── 赞助弹窗 ─────────────────────────────────────────────────── */
+.sponsor-modal { width: min(520px, 100%); }
+.sponsor-qrs { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
+.sponsor-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 1; min-width: 180px; }
+.sponsor-qr img { width: 100%; max-width: 200px; aspect-ratio: 1; object-fit: contain;
+  border: 0.5px solid var(--dsw-alias-border-l2); border-radius: 10px; background: #fff; padding: 6px; }
+.sponsor-qr span { font-size: 12.5px; color: var(--dsw-alias-label-secondary); }
+.sponsor-x { border: 0; background: none; cursor: pointer; font-size: 22px; line-height: 1;
+  color: var(--dsw-alias-label-secondary); padding: 0 4px; }
+.sponsor-x:hover { color: var(--dsw-alias-label-primary); }
+
+/* ── 弹窗 ─────────────────────────────────────────────────────────── */
+.modal-mask { position: fixed; inset: 0; background: rgba(0,0,0,.44); display: grid;
+  place-items: center; z-index: 100; padding: 20px; }
+.modal { background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-lg); box-shadow: 0 12px 32px rgba(0,0,0,.32);
+  width: min(460px, 100%); padding: 18px; animation: pop .16s cubic-bezier(.16,1,.3,1); }
+@keyframes pop { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.modal h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.modal p { margin: 0 0 16px; color: var(--dsw-alias-label-secondary); font-size: 12.5px;
+  line-height: 1.6; white-space: pre-wrap; }
+
+/* ── 杂项 ─────────────────────────────────────────────────────────── */
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.stack.tight { gap: 4px; }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row.between { justify-content: space-between; }
+.spin { width: 12px; height: 12px; border: 2px solid var(--dsw-alias-interactive-bg-active);
+  border-top-color: var(--dsw-alias-state-business-primary); border-radius: 50%;
+  animation: go .7s linear infinite; display: inline-block; flex: none; }
+@keyframes go { to { transform: rotate(360deg); } }
+.hidden { display: none !important; }
+.section-label { font-size: 11px; font-weight: 600; letter-spacing: .05em;
+  color: var(--dsw-alias-label-tertiary); text-transform: uppercase; }
+
+/* 分段控件 */
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-bg-module-platform); }
+.seg button { border: 0; background: transparent; color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px; font-family: inherit; padding: 3px 9px; border-radius: var(--dsw-radius-xs);
+  cursor: pointer; transition: background .1s, color .1s; white-space: nowrap; }
+.seg button:hover { color: var(--dsw-alias-label-primary); }
+.seg button[aria-pressed="true"] { background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary); font-weight: 500; }
+
+/* 规则/能力条目 */
+.rule-item { display: flex; align-items: flex-start; gap: 9px; padding: 7px 6px;
+  border-radius: var(--dsw-radius-xs); transition: background .1s; }
+.rule-item:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.rule-check { width: 14px; height: 14px; border-radius: var(--dsw-radius-xs); flex: none;
+  margin-top: 3px; display: grid; place-items: center;
+  border: 1.5px solid var(--dsw-alias-border-l3); background: transparent;
+  cursor: pointer; padding: 0; }
+.rule-check[aria-checked="true"] { border-color: var(--dsw-alias-state-success-primary);
+  background: var(--dsw-alias-state-success-primary); }
+.rule-check svg { opacity: 0; }
+.rule-check[aria-checked="true"] svg { opacity: 1; }
+.rule-id { font-family: var(--ds-font-family-code); font-size: 11px; line-height: 17px;
+  color: var(--dsw-alias-label-tertiary); min-width: 26px; flex: none; margin-top: 1px; }
+.rule-main { flex: 1; min-width: 0; }
+.rule-label { font-size: 12.5px; line-height: 18px; color: var(--dsw-alias-label-primary); }
+.rule-short { font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary); margin-top: 1px; }
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--dsw-alias-scrollbar-bg-l2);
+  border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--dsw-alias-scrollbar-hover-l2);
+  background-clip: padding-box; }
+
+/* 窄屏 */
+@media (max-width: 780px) {
+  .shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .sidebar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 2px;
+    border-right: 0; border-bottom: 0.5px solid var(--dsw-alias-border-l2); padding: 8px; }
+  .brand { padding: 0 8px 0 2px; }
+  .brand-ver, .eyebrow, .side-foot { display: none; }
+  .nav-item { width: auto; }
+  .page { padding: 12px; }
+  .stat-grid, .stat-grid.four { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .kv { grid-template-columns: 1fr; gap: 2px 0; }
+  .kv dd { margin-bottom: 6px; }
+}
+
+/* ── 安装状态小字 + 红绿点 ──────────────────────────────────────────
+   用户要求：卡片旁小字显示「已安装/未安装」，装了绿点、未装红点。
+   点用 CSS 圆点而非字符（● / ○ 在不同字体里大小与基线不一致，还会缺字）。
+   三态：已安装=绿；仅数据目录=黄（能注入但程序可能跑不起来）；未安装=红。 */
+.inst-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px;
+  line-height: 17px; font-weight: 500; white-space: nowrap; padding: 0 1px; }
+/* 点本身由全局 .dot 组件负责（含呼吸动画与光晕）。
+   这里只设文字颜色，并让 i 作为 .dot 的容器不覆盖其背景。 */
+.inst-tag.on   { color: var(--dsw-alias-state-success-primary); }
+.inst-tag.off  { color: var(--dsw-alias-state-error-primary); }
+.inst-tag.warn { color: var(--dsw-alias-state-warn-primary); }
+.inst-tag i.dot { display: block; }
+
+/* 未安装的卡片：整体降权，但保持可读（不是 disabled 观感） */
+.app-card.missing { background: var(--dsw-alias-bg-layer-2); border-style: dashed; }
+.app-card.missing .app-icon { opacity: .55; }
+.app-card.missing .app-name > span:first-child { color: var(--dsw-alias-label-secondary); }
+
+/* ── 状态徽标（四维状态用同一套皮）──────────────────────────────── */
+.st { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px;
+  border-radius: var(--dsw-radius-xs); font-size: 10.5px; line-height: 17px;
+  font-weight: 500; white-space: nowrap; }
+.st-ok   { color: var(--dsw-alias-state-success-primary); background: var(--dsw-alias-state-success-secondary); }
+.st-warn { color: var(--dsw-alias-state-warn-primary);    background: var(--dsw-alias-state-warn-secondary); }
+.st-err  { color: var(--dsw-alias-state-error-primary);   background: var(--dsw-alias-state-error-secondary); }
+.st-idle { color: var(--dsw-alias-label-secondary);       background: var(--dsw-alias-bg-module-platform); }
+.st i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; display: block; flex: none; }
+
+/* ── 应用卡（重做：状态一目了然 + 主操作直达）──────────────────── */
+.app-card { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-md); background: var(--dsw-alias-settings-card-fill);
+  cursor: pointer; transition: border-color .1s, background .1s; }
+.app-card:hover { border-color: var(--dsw-alias-label-tertiary); }
+/* 应用图标容器：承载真实 PNG（透明底）。
+   不给色底——PNG 本身带图形，加底色会把去背效果又盖回去。
+   极淡描边让浅色图标在浅背景上有边界。 */
+.app-icon { width: 36px; height: 36px; border-radius: var(--dsw-radius-sm); display: grid;
+  place-items: center; flex: none; overflow: hidden; background: transparent;
+  border: 0.5px solid var(--dsw-alias-border-l1); }
+.app-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.app-icon svg { display: block; }
+.app-main { flex: 1; min-width: 0; }
+.app-name { font-weight: 600; font-size: 13px; display: flex; align-items: center;
+  gap: 7px; flex-wrap: wrap; }
+.app-facts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.app-path { font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); margin-top: 5px; word-break: break-all; line-height: 1.45; }
+.app-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+/* 补丁进度条 */
+.prog { height: 4px; border-radius: 2px; background: var(--dsw-alias-interactive-bg-hover);
+  overflow: hidden; margin-top: 7px; width: 100%; }
+.prog > i { display: block; height: 100%; border-radius: 2px;
+  background: var(--dsw-alias-state-business-primary); opacity: .8; transition: width .2s; }
+.prog.ok > i { background: var(--dsw-alias-state-success-primary); }
+.prog.warn > i { background: var(--dsw-alias-state-warn-primary); }
+.prog.err > i { background: var(--dsw-alias-state-error-primary); }
+
+/* ── 详情表（键值 + 状态）─────────────────────────────────────── */
+.dt { display: grid; grid-template-columns: 92px minmax(0,1fr); gap: 6px 12px;
+  font-size: 12px; margin: 0; }
+.dt dt { color: var(--dsw-alias-label-tertiary); font-size: 11.5px; }
+.dt dd { margin: 0; word-break: break-all; line-height: 1.55; }
+
+/* ── 补丁明细表 ───────────────────────────────────────────────── */
+.pt { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.pt th { text-align: left; font-weight: 650; font-size: 11px; letter-spacing: .02em;
+  color: var(--dsw-alias-label-tertiary); padding: 5px 8px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2); position: sticky; top: 0;
+  background: var(--dsw-alias-settings-card-fill); }
+.pt td { padding: 4px 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-secondary); }
+.pt tbody tr:hover { background: var(--dsw-alias-interactive-bg-hover); }
+.pt .pid { font-family: var(--ds-font-family-code); color: var(--dsw-alias-label-tertiary);
+  width: 42px; }
+.pt .pname { font-family: var(--ds-font-family-code); font-size: 11.5px;
+  color: var(--dsw-alias-label-primary); }
+.pt .player { width: 78px; color: var(--dsw-alias-label-tertiary); }
+.pt .pstate { width: 72px; text-align: right; }
+.pt-scroll { max-height: 320px; overflow: auto; }
+
+/* ── 设置页分组 ───────────────────────────────────────────────── */
+.set-row { display: flex; align-items: flex-start; gap: 12px; padding: 10px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.set-row:last-child { border-bottom: 0; }
+.set-k { width: 104px; flex: none; font-size: 12.5px; color: var(--dsw-alias-label-primary); }
+.set-k small { display: block; font-size: 11.5px; color: var(--dsw-alias-label-secondary);
+  margin-top: 2px; line-height: 1.5; }
+.set-v { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+/* ── 引导卡（GitHub 点赞 / QQ 群）────────────────────────────── */
+.promo { border: 0.5px solid var(--dsw-alias-settings-card-stroke);
+  border-radius: var(--dsw-radius-md); padding: 14px;
+  background: var(--dsw-alias-settings-card-fill); }
+.promo-title { display: flex; align-items: center; gap: 7px; font-size: 13px;
+  font-weight: 600; color: var(--dsw-alias-label-primary); }
+.promo-body { margin-top: 6px; font-size: 12px; line-height: 18px;
+  color: var(--dsw-alias-label-secondary); }
+.promo-note { margin-top: 8px; font-size: 11px; line-height: 16px;
+  color: var(--dsw-alias-label-tertiary); }
+.promo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+.promo-url { font-family: var(--ds-font-family-code); font-size: 11px;
+  color: var(--dsw-alias-label-tertiary); margin-top: 8px; word-break: break-all;
+  cursor: pointer; user-select: all; }
+.promo-url:hover { color: var(--dsw-alias-state-business-primary); }
+.star-btn { background: var(--dsw-alias-button-primary-fill); border-color: transparent;
+  color: var(--dsw-alias-label-primary-foreground); font-weight: 500; }
+.star-btn:hover { filter: brightness(1.08); }
+
+/* 复制/跳转反馈 */
+.feedback { margin-top: 8px; font-size: 11.5px; line-height: 17px; }
+.feedback.ok { color: var(--dsw-alias-state-success-primary); }
+.feedback.warn { color: var(--dsw-alias-state-warn-primary); }
+.feedback.err { color: var(--dsw-alias-state-error-primary); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-row">
+          <div class="brand-mark">
+            <img src="assets/logo.png" alt="" width="100%" height="100%">
+          </div>
+          <div class="brand-name">YS pojia</div>
+        </div>
+        <div class="brand-ver" id="brand-ver">v1.0.0</div>
+      </div>
+
+      <div class="eyebrow">目标</div>
+      <!-- 「应用」按钮 + 右侧展开箭头：软件列表收在它内部，默认不显示，
+           点箭头才拉出。点「应用」本身只做页面导航。 -->
+      <div class="nav-with-sub">
+        <button class="nav-item active" data-page="apps" id="nav-apps" title="应用">
+          <span data-icon="apps"></span><span>应用</span>
+          <span class="nav-count" id="nav-apps-count"></span>
+        </button>
+        <button class="nav-expander" id="btn-apps-expand" type="button"
+          title="展开软件列表" aria-label="展开软件列表" aria-expanded="false">
+          <span data-icon="chevron"></span>
+        </button>
+      </div>
+      <div id="side-apps" class="side-apps collapsed"></div>
+
+      <div class="eyebrow">全局</div>
+      <button class="nav-item" data-page="residues" id="nav-residues" title="残留检测">
+        <span data-icon="search"></span><span>残留检测</span>
+        <span class="nav-count" id="nav-residues-count"></span>
+      </button>
+      <button class="nav-item" data-page="tools" id="nav-tools" title="工具">
+        <span data-icon="terminal"></span><span>工具</span>
+      </button>
+
+      <div class="side-bottom">
+        <button class="nav-item" id="nav-sponsor" title="赞助">
+          <span data-icon="about"></span><span>赞助</span>
+        </button>
+        <button class="nav-item" data-page="about" id="nav-about" title="关于">
+          <span data-icon="about"></span><span>关于</span>
+        </button>
+        <button class="nav-item" data-page="settings" id="nav-settings" title="设置">
+          <span data-icon="settings"></span><span>设置</span>
+        </button>
+        <!-- 版本号：只显示版本，不带「注入器」前缀 -->
+        <div class="side-ver" title="当前版本">
+          <b id="side-ver">v—</b>
+        </div>
+        <!-- 侧栏开关：放在最底部，整行带描边，一眼能看到 -->
+        <button class="sb-toggle" id="btn-sb-toggle" type="button"
+          aria-label="收起侧边栏" title="收起侧边栏">
+          <span data-icon="collapse"></span>
+          <span class="sb-toggle-label">收起侧边栏</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="crumb">
+          <span id="crumb-root">目标</span>
+          <span class="sep">/</span>
+          <span class="here" id="crumb">应用</span>
+        </div>
+        <div class="row" style="gap:8px;flex-wrap:nowrap">
+          <div class="pill">
+            <span class="dot" id="state-dot"></span>
+            <span id="state-text">就绪</span>
+          </div>
+          <button class="theme-btn" id="btn-palette" type="button"
+            title="切换配色方案"><span data-icon="palette"></span><span id="palette-label">DSW</span></button>
+          <button class="theme-btn" id="btn-scheme" type="button"
+            title="切换明暗（跟随系统 / 浅色 / 深色）"><span data-icon="sun"></span><span id="scheme-label">跟随系统</span></button>
+        </div>
+      </header>
+
+      <!-- ═══ 应用：每个软件的真实状态 ═══ -->
+      <main class="page" id="page-apps">
+        <div class="page-inner">
+          <div class="hero">
+            <div style="min-width:0">
+              <h1 class="page-title">应用</h1>
+              <p class="page-sub" style="margin-bottom:0">本机 AI 软件的注入状态。点任一应用进入配置。</p>
+            </div>
+            <div class="row" style="gap:8px;flex-wrap:nowrap">
+              <button class="btn sm" id="btn-rescan"><span data-icon="refresh"></span><span>重新扫描</span></button>
+            </div>
+          </div>
+
+          <!-- 概览：四个数字，全部来自真实探测结果 -->
+          <div class="hero-stats" id="hero-stats"></div>
+
+          <div id="detect-alerts"></div>
+          <div class="app-list" id="app-list"></div>
+          <div class="row" style="margin-top:10px">
+            <span class="caption" id="scan-meta"></span>
+          </div>
+        </div>
+      </main>
+
+      <!-- ═══ 单个应用的配置页 ═══ -->
+      <main class="page hidden" id="page-config">
+        <div class="page-inner">
+          <div class="back-row">
+            <button class="btn sm ghost" id="btn-back"><span data-icon="back"></span><span>返回列表</span></button>
+          </div>
+          <div class="cfg-head">
+            <div class="app-icon" id="cfg-icon"></div>
+            <div style="flex:1;min-width:0">
+              <h1 class="page-title" id="cfg-title" style="margin-bottom:2px"></h1>
+              <div class="app-path" id="cfg-sub" style="margin-top:0"></div>
+            </div>
+            <div id="cfg-badge"></div>
+          </div>
+
+          <div id="cfg-compat" class="stack" style="margin-bottom:10px"></div>
+
+          <!-- 每个软件自己的分节：状态 / 备份 / 提示词 都在这个软件内 -->
+          <div class="cfg-tabs" id="cfg-tabs">
+            <button class="cfg-tab active" data-cfg="status" type="button">
+              <span data-icon="gauge"></span><span>状态与操作</span>
+            </button>
+            <button class="cfg-tab" data-cfg="patches" type="button">
+              <span data-icon="layers"></span><span>补丁明细</span>
+              <span class="nav-count" id="cfg-tab-patch-count"></span>
+            </button>
+            <button class="cfg-tab" data-cfg="plugin" type="button">
+              <span data-icon="puzzle"></span><span>插件面板</span>
+            </button>
+            <button class="cfg-tab" data-cfg="injection-mode" type="button">
+              <span data-icon="shield"></span><span>注入方案</span>
+            </button>
+            <button class="cfg-tab" data-cfg="backups" type="button">
+              <span data-icon="backups"></span><span>备份</span>
+              <span class="nav-count" id="cfg-tab-backup-count"></span>
+            </button>
+            <button class="cfg-tab" data-cfg="prompt" type="button">
+              <span data-icon="book"></span><span>提示词</span>
+            </button>
+          </div>
+
+          <div class="stack cfg-pane" data-pane="status">
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">运行状态</h2>
+                <span class="spacer"></span><span class="caption" id="cfg-opstate"></span></div>
+              <div id="cfg-status" style="margin-top:10px"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">操作</h2></div>
+              <div id="cfg-note" style="margin-top:10px"></div>
+              <div class="cfg-actions" style="margin-top:12px">
+                <button class="btn primary" id="btn-inject"><span data-icon="shield"></span><span>注入破甲规则</span></button>
+                <button class="btn" id="btn-apply-patch"><span data-icon="layers"></span><span>应用补丁</span></button>
+                <button class="btn" id="btn-revert"><span data-icon="undo"></span><span>回滚还原</span></button>
+                <button class="btn" id="btn-open"><span data-icon="folder"></span><span>打开目录</span></button>
+                <button class="btn" id="btn-restart"><span data-icon="power"></span><span>重启应用</span></button>
+                <button class="btn danger" id="btn-uninstall"><span data-icon="trash"></span><span>一键卸载</span></button>
+              </div>
+              <div class="logbox hidden" id="logbox"></div>
+            
+
+            <!-- 注入方案（仅 Codex，直接放在状态与操作页）-->
+            <div id="cfg-injection-mode" class="hidden"></div>
+          </div>
+          </div>
+
+          <!-- 补丁明细（本软件） -->
+          <div class="stack cfg-pane hidden" data-pane="patches">
+            <div class="card" id="cfg-patch-card">
+              <div class="card-head"><h2 class="card-title">补丁明细</h2>
+                <span class="spacer"></span><span class="caption" id="cfg-patch-summary"></span></div>
+              <div id="cfg-patches" style="margin-top:8px"></div>
+            </div>
+          </div>
+
+          <!-- 插件面板（本软件的载荷详情与专属控件，各软件形态不同）-->
+          <div class="stack cfg-pane hidden" data-pane="plugin">
+            <div id="cfg-plugin" class="stack"></div>
+          </div>
+
+          <!-- 备份（本软件） -->
+          <div class="stack cfg-pane hidden" data-pane="backups">
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">备份</h2>
+                <span class="spacer"></span><span class="caption" id="cfg-backup-count"></span>
+                <button class="btn xs" id="btn-open-backups" type="button">打开目录</button>
+              </div>
+              <div class="caption" style="margin-top:4px">
+                每次注入前对原始文件的快照。回滚只认最早一次注入前的原始态。
+              </div>
+              <div id="cfg-backups" style="margin-top:8px"></div>
+            </div>
+          </div>
+
+          <!-- 提示词（本软件） -->
+          <div class="stack cfg-pane hidden" data-pane="prompt">
+            <div class="card">
+              <div class="card-head"><h2 class="card-title">提示词文件</h2>
+                <span class="spacer"></span><span class="caption" id="cfg-prompt-meta"></span></div>
+              <div id="cfg-prompt" style="margin-top:8px"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+
+
+      <!-- ═══ 工具 ═══ -->
+      <main class="page hidden" id="page-tools">
+        <div class="page-inner">
+          <h1 class="page-title">工具</h1>
+          <p class="page-sub">诊断、日志与环境信息。遇到问题时先导出诊断报告。</p>
+          <div id="tools-body" class="stack"></div>
+        </div>
+      </main>
+
+      <!-- ═══ 残留检测 ═══ -->
+      <main class="page hidden" id="page-residues">
+        <div class="page-inner">
+          <div class="row between" style="align-items:flex-start;margin-bottom:12px">
+            <div>
+              <h1 class="page-title">残留检测</h1>
+              <p class="page-sub" style="margin-bottom:0">
+                检查本机是否留着同类工具的东西：已删除插件的登记、旧版状态目录、
+                被多层写过的载荷与宿主源码。
+              </p>
+            </div>
+            <button class="btn sm" id="btn-rescan-residues">
+              <span data-icon="refresh"></span><span>重新检测</span>
+            </button>
+          </div>
+          <div id="residues-body" class="stack"></div>
+        </div>
+      </main>
+
+
+      <!-- ═══ 设置 ═══ -->
+      <main class="page hidden" id="page-settings">
+        <div class="page-inner">
+          <h1 class="page-title">设置</h1>
+          <p class="page-sub">外观、更新与交流入口。</p>
+          <div id="settings-body" class="stack"></div>
+        </div>
+      </main>
+
+      <!-- ═══ 关于 ═══ -->
+      <main class="page hidden" id="page-about">
+        <div class="page-inner">
+          <h1 class="page-title">关于 YS pojia</h1>
+          <p class="page-sub">AI 软件破甲注入器 —— 检测本机 AI 软件，一键注入破甲规则，自动备份，可回滚。</p>
+          <div id="about-body" class="stack"></div>
+        </div>
+      </main>
+
+      <!-- 状态栏：只放事实 -->
+      <footer class="statusbar" id="statusbar">
+        <span class="sb-item" title="总体状态">
+          <span class="dot ok" id="sb-dot"></span>
+          <span id="sb-state">就绪</span>
+        </span>
+        <span class="sb-item trunc" id="sb-payload" title="破甲载荷版本">载荷 —</span>
+        <span class="sb-item" id="sb-targets" title="已检出目标">目标 —</span>
+        <span class="sb-item trunc" id="sb-home" title="状态目录">—</span>
+        <span class="sb-item sb-push" id="sb-ver">v—</span>
+      </footer>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="ui.js"></script>
+
+
+  <!-- 赞助弹窗 -->
+  <div class="modal-mask hidden" id="sponsor-modal">
+    <div class="modal sponsor-modal" role="dialog" aria-modal="true" aria-label="赞助作者">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+        <h3 style="margin:0;flex:1">赞助作者</h3>
+        <button class="sponsor-x" id="sponsor-close" type="button" aria-label="关闭" title="关闭">×</button>
+      </div>
+      <p>本项目免费开源。如果觉得项目不错，可以考虑赞助一下作者，支持后续维护与更新。<br>赞助完全自愿，不影响任何功能。</p>
+      <div class="sponsor-qrs">
+        <div class="sponsor-qr"><img src="assets/alipay.jpg" alt="支付宝收款码"><span>支付宝</span></div>
+        <div class="sponsor-qr"><img src="assets/wechat.jpg" alt="微信收款码"><span>微信</span></div>
+      </div>
+    </div>
+  </div>
+
+</html>
