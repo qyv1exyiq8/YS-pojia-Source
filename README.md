@@ -8,6 +8,15 @@
 - 许可：MIT（`LICENSE`）
 - 面向平台：Windows / macOS / Linux（Electron 桌面程序 + CLI）
 
+
+### QQ 交流群
+
+有问题、想交流用法或反馈 Bug，欢迎加入 QQ 群「爬虫、破甲交流群」：
+
+[![QQ 交流群](qq-group.png)](https://qm.qq.com/q/ccMOQAFzTG)
+
+扫码或[点击链接加入群聊](https://qm.qq.com/q/ccMOQAFzTG) ↗
+
 ## 平台支持
 
 | 目标 | Windows | macOS | Linux | 说明 |
