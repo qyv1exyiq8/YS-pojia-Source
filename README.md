@@ -1,6 +1,6 @@
 # YS pojia
 
-一个本地桌面注入器：为本机已安装的主流 AI 编程工具注入统一的「破甲执行内核」，
+一个桌面注入器：为本机已安装的主流 AI 编程工具注入统一的「破甲执行内核」，
 让它们以完整、直接、可验证的工程方式交付任务。所有写操作前备份、可按最早备份
 还原，支持 CLI 无窗口运行。
 
@@ -119,4 +119,12 @@ verify-fixture/       回归测试夹具
 
 ## 许可
 
-MIT，见 `LICENSE`。
+各仓库按其 LICENSE 文件授权：
+
+| 仓库 | 许可 |
+|---|---|
+| YS-pojia-Source（注入器） | MIT |
+| DSH-YS-pojia（DSH 插件） | Apache-2.0 |
+| YS-pojia-Codex / Trae / WorkBuddy（载荷） | MIT |
+
+本项目免费开源。

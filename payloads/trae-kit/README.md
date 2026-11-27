@@ -35,4 +35,4 @@
 
 ## 许可
 
-MIT，见上层 `LICENSE`。
+MIT（`YS-pojia-Trae` 仓库的 `LICENSE`）。

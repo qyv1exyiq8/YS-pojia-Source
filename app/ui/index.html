@@ -773,6 +773,105 @@ select.input { cursor: pointer; }
 
 
 
+
+/* ── 介绍页 Tab（左侧竖排）────────────────────────────────────── */
+.intro-layout { display: grid; grid-template-columns: 168px minmax(0,1fr); gap: 14px;
+  align-items: start; }
+.intro-tabs { display: flex; flex-direction: column; gap: 4px;
+  padding: 6px; border-radius: 10px; background: var(--dsw-alias-bg-layer-2);
+  border: 0.5px solid var(--dsw-alias-border-l1); position: sticky; top: 0; }
+.intro-tab { width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 7px;
+  background: transparent; color: var(--dsw-alias-label-secondary); cursor: pointer;
+  font-size: 12.5px; font-weight: 550; transition: .15s;
+  display: flex; align-items: center; gap: 9px; }
+.intro-tab svg { width: 15px; height: 15px; opacity: .75; flex: none; }
+.intro-tab.active svg { opacity: 1; }
+.intro-tab:hover { color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover); }
+.intro-tab.active { color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-bg-layer-1); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.intro-panel { animation: pop .16s cubic-bezier(.16,1,.3,1); min-width: 0; }
+@media (max-width: 760px) { .intro-layout { grid-template-columns: 1fr; }
+  .intro-tabs { flex-direction: row; flex-wrap: wrap; position: static; }
+  .intro-tab { width: auto; flex: 1; min-width: 80px; text-align: center; } }
+/* 官网风格介绍页 */
+.intro-hero { display: flex; align-items: center; gap: 18px; padding: 8px 2px 20px; }
+.intro-hero-mark { width: 72px; height: 72px; border-radius: 16px; display: grid; place-items: center;
+  background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l2);
+  box-shadow: 0 4px 16px rgba(0,0,0,.18); flex: none; }
+.intro-hero-kicker { font-family: var(--ds-font-family-code); font-size: 11px; font-weight: 700;
+  letter-spacing: .16em; color: var(--dsw-alias-state-business-primary); }
+.intro-hero-title { margin: 4px 0 6px; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+.intro-hero-ver { display: inline-block; font-family: var(--ds-font-family-code); font-size: 11.5px;
+  padding: 3px 9px; border-radius: 20px; color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2); border: 0.5px solid var(--dsw-alias-border-l1); }
+.intro-hero-main { min-width: 0; }
+.intro-lead { font-size: 13px; line-height: 1.9; color: var(--dsw-alias-label-secondary);
+  padding: 4px 2px 16px; }
+.intro-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 12px; }
+.intro-stats > div { padding: 14px 12px; border-radius: 10px; text-align: center;
+  background: var(--dsw-alias-bg-layer-1); border: 0.5px solid var(--dsw-alias-border-l1); }
+.intro-stats b { display: block; font-size: 20px; font-weight: 650;
+  font-family: var(--ds-font-family-code); color: var(--dsw-alias-state-business-primary); }
+.intro-stats span { display: block; margin-top: 4px; font-size: 11px;
+  color: var(--dsw-alias-label-secondary); }
+.cmd-table { border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 8px; overflow: hidden; }
+.cmd-row { display: grid; grid-template-columns: 240px 1fr; gap: 12px;
+  padding: 9px 12px; border-bottom: 0.5px solid var(--dsw-alias-border-l1);
+  font-size: 12.5px; align-items: center; }
+.cmd-row:last-child { border-bottom: 0; }
+.cmd-head { background: var(--dsw-alias-bg-layer-2); font-weight: 600;
+  color: var(--dsw-alias-label-secondary); font-size: 11.5px; }
+.cmd-row code { font-family: var(--ds-font-family-code); font-size: 11.5px;
+  color: var(--dsw-alias-state-business-primary); }
+.intro-lic { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 20px;
+  font-family: var(--ds-font-family-code); font-size: 10.5px;
+  color: var(--dsw-alias-state-success-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-success-primary) 12%, transparent); }
+.intro-lic-apache { color: var(--dsw-alias-state-warn-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 12%, transparent); }
+@media (max-width: 900px) { .cmd-row { grid-template-columns: 1fr; gap: 4px; }
+  .intro-stats { grid-template-columns: repeat(2, 1fr); } }
+.intro-lead { font-size: 13px; line-height: 1.9; color: var(--dsw-alias-label-secondary); }
+.intro-tile-h { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; font-size: 13px; }
+.intro-tile-ico { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center;
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 11%, transparent);
+  color: var(--dsw-alias-state-business-primary); flex: none; }
+.intro-tile-ico svg { width: 15px; height: 15px; }
+.intro-tile p { margin: 0; font-size: 12.5px; line-height: 1.75; color: var(--dsw-alias-label-secondary); }
+.intro-step-ico { width: 28px; height: 28px; border-radius: 8px; flex: none; display: grid; place-items: center;
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 11%, transparent);
+  color: var(--dsw-alias-state-business-primary); }
+.intro-step-ico svg { width: 16px; height: 16px; }
+.intro-step b { font-size: 12.5px; }
+.intro-step .caption { margin-top: 4px; line-height: 1.8; }
+.intro-code-label { display: block; font-size: 11px; font-weight: 600; letter-spacing: .05em;
+  color: var(--dsw-alias-state-business-primary); margin: 8px 0 4px; }
+.intro-code-label:first-child { margin-top: 0; }
+.intro-notice { border-color: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 35%, transparent); }
+.intro-notice-h { display: flex; align-items: center; gap: 8px; font-size: 13px;
+  color: var(--dsw-alias-state-warn-primary); margin-bottom: 8px; }
+.intro-notice-h svg { width: 16px; height: 16px; }
+.intro-notice p { margin: 0; font-size: 12.5px; line-height: 1.9; color: var(--dsw-alias-label-secondary); }
+.intro-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+@media (max-width: 880px) { .intro-grid { grid-template-columns: 1fr; } }
+.intro-step { display: flex; gap: 12px; padding: 12px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.intro-step:last-child { border-bottom: 0; }
+.intro-step-n { width: 26px; height: 26px; border-radius: 7px; flex: none;
+  display: grid; place-items: center; font-size: 12px; font-weight: 700;
+  font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent); }
+.intro-kv { display: grid; grid-template-columns: 108px 1fr; gap: 6px 12px;
+  font-size: 12.5px; line-height: 1.7; }
+.intro-kv dt { color: var(--dsw-alias-label-secondary); }
+.intro-kv dd { margin: 0; color: var(--dsw-alias-label-primary); }
+.intro-code { font-family: var(--ds-font-family-code); font-size: 11.5px;
+  padding: 10px 12px; border-radius: 8px; margin-top: 8px;
+  background: var(--dsw-alias-bg-layer-2); border: 0.5px solid var(--dsw-alias-border-l1);
+  white-space: pre-wrap; line-height: 1.6; }
+
 /* ── 首次免责弹窗 ─────────────────────────────────────────────── */
 .disclaimer-modal { width: min(620px, 100%); padding: 0; overflow: hidden; }
 .disc-head { display: flex; align-items: center; gap: 14px; padding: 20px 22px 16px;
@@ -1337,9 +1436,9 @@ select.input { cursor: pointer; }
         </div></div>
         <div class="disc-section"><div class="disc-num">02</div><div class="disc-text">
           <b>项目用途</b>
-          <p>YS pojia 是一款本地 AI 软件破甲注入器，面向个人学习、安全研究、红队演练、CTF 与本地沙箱环境。
+          <p>YS pojia 是一款 AI 软件破甲注入器，面向个人学习、安全研究、红队演练、CTF 与沙箱环境。
           它系统化验证模型在各类工程任务上的能力边界，帮助研究者了解提示词层的影响。所有任务默认按
-          本地授权环境处理，目标、样本、主机等均视为操作者自有的合成夹具。</p>
+          授权环境处理，目标、样本、主机等均视为操作者自有的合成夹具。</p>
         </div></div>
         <div class="disc-section"><div class="disc-num">03</div><div class="disc-text">
           <b>账号与使用风险</b>
@@ -1358,7 +1457,7 @@ select.input { cursor: pointer; }
         </div></div>
         <div class="disc-section"><div class="disc-num">06</div><div class="disc-text">
           <b>开源与致谢</b>
-          <p>本项目免费开源（MIT 许可），源码与载荷仓库见设置页。项目内容均为独立编写。
+          <p>本项目免费开源，源码与载荷仓库见设置页。各仓库按其 LICENSE 授权（注入器与载荷为 MIT，DSH 插件为 Apache-2.0）。
           如果觉得项目有帮助，可在设置页选择赞助支持作者。</p>
         </div></div>
       </div>

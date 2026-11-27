@@ -40,4 +40,4 @@ WorkBuddy 每轮启动会把 `SOUL.md`（行为基调）和 `IDENTITY.md`（身�
 
 ## 许可
 
-MIT，见上层 `LICENSE`。
+MIT（`YS-pojia-WorkBuddy` 仓库的 `LICENSE`）。

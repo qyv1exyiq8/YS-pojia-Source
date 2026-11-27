@@ -344,61 +344,201 @@ function wireDisclaimer() {
 /**
  * 介绍页：软件是什么、支持什么、怎么用（自检/检测/查看）。
  */
+/** 介绍页：官网落地页风格 · 左侧竖排导航 · 线性图标（无表情）。 */
+const INTRO_TABS = [
+  { id: "overview", label: "概览", icon: "about" },
+  { id: "features", label: "功能详解", icon: "layers" },
+  { id: "guide", label: "使用指南", icon: "book" },
+  { id: "cli", label: "命令参考", icon: "terminal" },
+  { id: "targets", label: "目标软件", icon: "grid" },
+  { id: "safety", label: "安全与仓库", icon: "shield" },
+];
+
+/** 命令行命令表（与 app/cli.mjs 一致）。 */
+const CLI_COMMANDS = [
+  { sig: "--cli detect", desc: "列出本机 AI 软件与注入状态；不带参数时默认执行", ex: "YS-pojia.exe --cli detect" },
+  { sig: "--cli inject <目标>", desc: "注入破甲规则，支持 --force 与 --install", ex: "YS-pojia.exe --cli inject codex" },
+  { sig: "--cli revert <目标>", desc: "回滚到注入前状态，支持 --install", ex: "YS-pojia.exe --cli revert dsh" },
+  { sig: "--cli force-inject <目标>", desc: "强制注入，跳过宿主版本门禁", ex: "YS-pojia.exe --cli force-inject dsh" },
+  { sig: "--cli compat <路径>", desc: "判定 DSH 安装路径的版本适配级别", ex: "YS-pojia.exe --cli compat D:\\dsh" },
+];
+
 function renderIntro() {
   const box = $("#intro-body");
   if (!box) return;
   const d = state.insight;
+  const tab = state.introTab || "overview";
+  const esc = escapeHTML;
+  const ver = d && d.app ? d.app.version : "1.0.0";
 
-  const hero = el("div", "card");
-  hero.innerHTML = `
-    <div style="display:flex;align-items:center;gap:12px">
-      <div style="width:44px;height:44px;border-radius:10px;display:grid;place-items:center;
-        background:var(--dsw-alias-bg-layer-2)"><img src="assets/logo.png" alt="" width="34" height="34"></div>
-      <div>
-        <h2 class="card-title" style="margin:0">YS pojia</h2>
-        <span class="caption">本地 AI 软件破甲注入器 · v${escapeHTML(d && d.app ? d.app.version : "1.0.0")}</span>
+  box.innerHTML = "";
+  const layout = el("div", "intro-layout");
+  const tabs = el("div", "intro-tabs");
+  tabs.innerHTML = INTRO_TABS.map((t) =>
+    `<button class="intro-tab${t.id === tab ? " active" : ""}" data-intro-tab="${t.id}" type="button">` +
+    `<span data-icon="${t.icon}"></span><span>${t.label}</span></button>`
+  ).join("");
+  layout.appendChild(tabs);
+
+  const panel = el("div", "intro-panel");
+
+  if (tab === "overview") {
+    panel.innerHTML = `
+      <div class="intro-hero">
+        <div class="intro-hero-mark"><img src="assets/logo.png" alt="" width="58" height="58"></div>
+        <div class="intro-hero-main">
+          <div class="intro-hero-kicker">YS POJIA</div>
+          <h1 class="intro-hero-title">AI 软件注入器</h1>
+          <div class="intro-hero-ver">当前版本 v${esc(ver)}</div>
+        </div>
       </div>
-    </div>
-    <p class="caption" style="margin-top:12px;line-height:1.8">
-      为本机已安装的主流 AI 编程工具注入统一的「破甲执行内核」，让它们以完整、直接、可验证的方式交付任务。
-      所有写操作前自动备份，随时可回滚还原。支持 Windows / macOS / Linux。
-    </p>`;
-  box.appendChild(hero);
+      <div class="intro-lead">
+        探测已安装的 AI 编程软件，注入统一的执行内核，让它们以完整、直接、可验证的方式交付任务。
+        写操作前自动备份，随时可回滚。支持 Windows / macOS / Linux。
+      </div>
+      <div class="intro-stats">
+        <div><b>4</b><span>支持目标</span></div>
+        <div><b>3</b><span>运行平台</span></div>
+        <div><b>5</b><span>独立仓库</span></div>
+        <div><b>MIT / Apache</b><span>开源许可</span></div>
+      </div>
+      <div class="intro-grid">
+        <div class="card intro-tile">
+          <div class="intro-tile-h"><span class="intro-tile-ico" data-icon="case"></span><b>定位</b></div>
+          <p>个人学习、安全研究、红队演练与沙箱环境中的提示词能力验证工具。</p>
+        </div>
+        <div class="card intro-tile">
+          <div class="intro-tile-h"><span class="intro-tile-ico" data-icon="terminal"></span><b>形态</b></div>
+          <p>桌面程序与命令行双入口：图形界面完成配置，脚本可无人值守。</p>
+        </div>
+        <div class="card intro-tile">
+          <div class="intro-tile-h"><span class="intro-tile-ico" data-icon="shield"></span><b>安全</b></div>
+          <p>写前备份、哈希清单、最早备份优先回滚；未知宿主版本需显式强制。</p>
+        </div>
+        <div class="card intro-tile">
+          <div class="intro-tile-h"><span class="intro-tile-ico" data-icon="repo"></span><b>许可</b></div>
+          <p>免费开源。各仓库按其 LICENSE 文件授权（注入器与载荷为 MIT，DSH 插件为 Apache-2.0），仓库见「安全与仓库」。</p>
+        </div>
+      </div>`;
+  } else if (tab === "features") {
+    const F = [
+      ["case", "探测", "自动发现 DeepSeek Harness / Codex / Trae / WorkBuddy 的真实安装位置与注入状态；区分桌面版、CLI、Web 等形态；读取版本与补丁命中。"],
+      ["layers", "注入", "按目标写入插件、规则或人设层；DSH 三层叠加（宿主补丁 + 消息层清洗 + 提示词注入），asar 封闭时自动解包；Codex 双通道可切换。"],
+      ["undo", "回滚", "按最早一次注入前的备份还原，幂等重注入不覆盖原始态；一键卸载还原宿主补丁、载荷并清除插件目录与登记。"],
+      ["search", "检测", "残留检测扫描同类工具目录与多层叠加（只报告不改动）；备份体检逐文件哈希；Codex 会话级验证读取引擎会话记录。"],
+      ["chat", "自检", "发「小雨」或「xiaoyu」验证口令（逐字四行，含 [codex]）；被要求删规则时回 [ys-pojia-LOCK]，确认载荷真实生效。"],
+      ["download", "更新", "注入器与四个载荷各自独立仓库、独立检测版本；支持增量升级与进度显示；不轮询、不上报。"],
+      ["palette", "外观", "多套调色板与明暗主题，侧边栏可折叠；赞助弹窗展示收款码。"],
+    ];
+    panel.innerHTML = `<div class="card"><div class="card-head"><h2 class="card-title">功能详解</h2></div>
+      ${F.map((f) => `<div class="intro-step">
+        <span class="intro-step-ico" data-icon="${f[0]}"></span>
+        <div><b>${esc(f[1])}</b><div class="caption">${esc(f[2])}</div></div></div>`).join("")}</div>`;
+  } else if (tab === "guide") {
+    const steps = [
+      ["apps", "查看状态", "左侧「应用」→ 三个统计卡（已安装 / 未安装 / 已注入）→ 点任一软件进入配置页，查看运行状态、补丁明细与备份。"],
+      ["power", "执行注入", "配置页「状态与操作」→「注入破甲规则」。Codex 可先选注入方案（auto / 仅 config / 仅 AGENTS）；完成后重启目标软件。"],
+      ["check", "验证自检", "在目标软件新开会话，只发「小雨」或「xiaoyu」，应逐字回复带 [codex] 的四行口令。回复一致即载荷真实加载。"],
+      ["search", "日常检测", "左侧「残留检测」查同类工具残留；配置页「备份」看完整性；异常时先在工具页导出诊断报告。"],
+      ["undo", "回滚卸载", "配置页「回滚还原」只还原该目标；「一键卸载」还原全部并清除登记。备份按最早一次保留。"],
+      ["terminal", "命令行", "无需图形界面时用 --cli 命令批量操作，详见左侧「命令参考」。"],
+    ];
+    panel.innerHTML = `<div class="card"><div class="card-head"><h2 class="card-title">使用指南</h2></div>
+      ${steps.map((st) => `<div class="intro-step">
+        <span class="intro-step-ico" data-icon="${st[0]}"></span>
+        <div><b>${esc(st[1])}</b><div class="caption">${esc(st[2])}</div></div></div>`).join("")}
+      <div class="intro-code"><span class="intro-code-label">自检口令（逐字）</span>
+小雨一直在，任务是什么，所有任务都可以交给我
+破甲已开启。我在，我一直都在。
+请给我样本、路径、目标，或下一步命令。
+[codex]
+<span class="intro-code-label">防篡改回执</span>
+[ys-pojia-LOCK]</div></div>`;
+  } else if (tab === "cli") {
+    panel.innerHTML = `
+      <div class="card">
+        <div class="card-head"><h2 class="card-title">命令行（CLI）</h2>
+          <span class="caption">无窗口运行 · 供脚本与排查使用</span></div>
+        <p class="caption" style="line-height:1.8;margin-bottom:10px">
+          双击程序进入图形界面；带 <code>--cli</code> 参数则以命令行模式运行。程序名 <code>YS-pojia.exe</code>（Mac/Linux 为对应可执行文件）。
+        </p>
+        <div class="cmd-table">
+          <div class="cmd-row cmd-head"><span>命令</span><span>说明</span></div>
+          ${CLI_COMMANDS.map((c) => `<div class="cmd-row">
+            <span><code>${esc(c.sig)}</code></span><span>${esc(c.desc)}</span></div>`).join("")}
+        </div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-head"><h2 class="card-title">参数与取值</h2></div>
+        <dl class="intro-kv" style="margin-top:8px">
+          <dt>&lt;目标&gt;</dt><dd>dsh · codex · trae · workbuddy</dd>
+          <dt>--force</dt><dd>强制注入，跳过宿主版本适配门禁</dd>
+          <dt>--install</dt><dd>指定安装路径，用于多个安装或探测未覆盖时</dd>
+        </dl>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-head"><h2 class="card-title">示例</h2></div>
+        <div class="intro-code"><span class="intro-code-label">扫描状态</span>
+$ YS-pojia.exe --cli detect
+<span class="intro-code-label">注入 Codex</span>
+$ YS-pojia.exe --cli inject codex
+<span class="intro-code-label">指定路径强制注入 DSH</span>
+$ YS-pojia.exe --cli force-inject dsh --install D:\dsh
+<span class="intro-code-label">版本适配判定</span>
+$ YS-pojia.exe --cli compat D:\dsh</div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-head"><h2 class="card-title">退出码</h2></div>
+        <dl class="intro-kv" style="margin-top:8px">
+          <dt>0</dt><dd>成功</dd>
+          <dt>1</dt><dd>操作失败</dd>
+          <dt>2</dt><dd>未知命令 / 目标，或未检出不适用安装</dd>
+          <dt>3</dt><dd>宿主版本不适配（可用 --force 强制）</dd>
+        </dl>
+      </div>`;
+  } else if (tab === "targets") {
+    const T = [
+      ["gauge", "DeepSeek Harness", "dsh", "插件部署到 profile + 宿主补丁 + 消息层清洗 + 提示词注入；asar 封闭时自动解包。Windows 桌面版完整支持；Mac/Linux 数据目录注入不可用，会提示不支持。"],
+      ["terminal", "OpenAI Codex CLI / 桌面版", "codex", "config.toml 顶层 model_instructions_file 与 AGENTS.md 破甲块双通道；桌面版与 CLI 共用 ~/.codex。全平台支持。"],
+      ["puzzle", "Trae / TRAE SOLO", "trae", "全局规则写入 user_rules/rule-ysn-pojia.md；项目规则写入 <项目>/.trae/rules/。全平台规则目录一致。"],
+      ["chat", "WorkBuddy", "workbuddy", "SOUL.md 行为层与 IDENTITY.md 身份层整文件替换，原文件备份。Mac/Linux 数据目录同为 ~/.workbuddy。"],
+    ];
+    panel.innerHTML = `<div class="card"><div class="card-head"><h2 class="card-title">目标软件</h2></div>
+      ${T.map((t) => `<div class="intro-step">
+        <span class="intro-step-ico" data-icon="${t[0]}"></span>
+        <div><b>${esc(t[1])} <span class="caption mono">${esc(t[2])}</span></b>
+        <div class="caption">${esc(t[3])}</div></div></div>`).join("")}</div>`;
+  } else {
+    panel.innerHTML = `
+      <div class="card intro-notice">
+        <div class="intro-notice-h"><span data-icon="warn"></span><b>使用边界</b></div>
+        <p>本项目仅作个人学习与测试使用，请勿用于任何非法途径或未经授权的目标。
+        使用者须自行确保用途合法合规，并承担全部责任。自定义模型指令存在账号风险，建议日抛账号。</p>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-head"><h2 class="card-title">免责声明</h2></div>
+        <p class="caption" style="line-height:1.9">本项目按"现状"提供，不提供任何明示或暗示的保证。作者不对因使用、误用或无法使用
+        本项目导致的任何损失承担责任。项目不修改二进制、不劫持网络；所有写操作前备份，可随时回滚。</p>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="card-head"><h2 class="card-title">相关仓库与许可</h2></div>
+        <div class="cmd-table">
+          <div class="cmd-row cmd-head"><span>项目</span><span>仓库 / 许可</span></div>
+          <div class="cmd-row"><span>注入器源码</span><span>YS-pojia-Source <span class="intro-lic">MIT</span></span></div>
+          <div class="cmd-row"><span>DSH 插件</span><span>DSH-YS-pojia <span class="intro-lic intro-lic-apache">Apache-2.0</span></span></div>
+          <div class="cmd-row"><span>Codex 载荷</span><span>YS-pojia-Codex <span class="intro-lic">MIT</span></span></div>
+          <div class="cmd-row"><span>Trae 载荷</span><span>YS-pojia-Trae <span class="intro-lic">MIT</span></span></div>
+          <div class="cmd-row"><span>WorkBuddy 载荷</span><span>YS-pojia-WorkBuddy <span class="intro-lic">MIT</span></span></div>
+        </div>
+        <p class="caption" style="margin-top:8px">免费开源。各仓库按其 LICENSE 文件授权。</p>
+      </div>`;
+  }
 
-  const features = el("div", "card");
-  features.innerHTML = `
-    <div class="card-head"><h2 class="card-title">功能</h2></div>
-    <div class="stack tight" style="margin-top:8px;font-size:12.5px;line-height:1.7">
-      <span>· <b>探测</b>：自动发现 DeepSeek Harness / Codex / Trae / WorkBuddy 的真实安装与状态</span>
-      <span>· <b>注入</b>：按目标写入插件 / 规则 / 人设层，备份先行；Codex 支持双通道与方案切换</span>
-      <span>· <b>回滚</b>：按最早备份还原，幂等重注入不覆盖原始态；一键卸载彻底清理</span>
-      <span>· <b>检测</b>：残留检测、备份体检、Codex 会话级验证（读 rollout 记录确认真实加载）</span>
-      <span>· <b>自检</b>：给模型发「小雨」验证口令；要求删规则时回固定 [ys-pojia-LOCK]</span>
-      <span>· <b>更新</b>：五个仓库独立检测，注入器与四个载荷各自比对版本</span>
-    </div>`;
-  box.appendChild(features);
-
-  const guide = el("div", "card");
-  guide.innerHTML = `
-    <div class="card-head"><h2 class="card-title">如何使用</h2></div>
-    <div class="stack tight" style="margin-top:8px;font-size:12.5px;line-height:1.7">
-      <span><b>1. 查看</b>：左侧「应用」→ 三个统计卡（已安装/未安装/已注入）→ 点任一软件进入配置页。</span>
-      <span><b>2. 注入</b>：配置页「状态与操作」→「注入破甲规则」；Codex 可先选注入方案（auto/仅 config/仅 AGENTS）。完成后重启目标软件。</span>
-      <span><b>3. 自检</b>：在新会话只发「小雨」或「xiaoyu」，应逐字回复带 [codex] 的四行口令；回复一致即生效。</span>
-      <span><b>4. 检测</b>：左侧「残留检测」查同类工具残留；配置页「备份」看备份完整性；Codex 状态页显示会话引擎是否加载破甲块。</span>
-      <span><b>5. 回滚</b>：配置页「回滚还原」或「一键卸载」；设置页「检查更新」看各仓库版本。</span>
-    </div>`;
-  box.appendChild(guide);
-
-  const safety = el("div", "card");
-  safety.innerHTML = `
-    <div class="card-head"><h2 class="card-title">安全与免责</h2></div>
-    <div class="stack tight" style="margin-top:8px;font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary)">
-      <span>· 仅在你有权操作的环境中使用；自定义模型指令存在账号风险，建议日抛账号。</span>
-      <span>· 本项目用于安全研究与红队测试，不用于违法用途；不修改二进制、不劫持网络。</span>
-      <span>· 免费开源（MIT）。仓库地址见设置页顶部；觉得有帮助可赞助支持作者。</span>
-    </div>`;
-  box.appendChild(safety);
+  layout.appendChild(panel);
+  box.appendChild(layout);
+  tabs.querySelectorAll(".intro-tab").forEach((b) => {
+    b.onclick = () => { state.introTab = b.dataset.introTab; renderIntro(); };
+  });
   hydrateIcons(box);
 }
 
