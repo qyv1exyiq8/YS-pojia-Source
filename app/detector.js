@@ -26,13 +26,80 @@ import {
 } from "./platform.js";
 
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PAYLOADS = path.join(APP_ROOT, "payloads");
 const BACKUP_TAG = "ysn-backup";
+
+/**
+ * 解析 payloads 目录：多路径回退，兼容三种运行形态。
+ *
+ *   ① 解包布局   <APP_ROOT>/payloads
+ *      （开发目录 / YS-pojia/resources/app/ 解包发行版）
+ *   ② asar 外包  <APP_ROOT>/../app.asar.unpacked/payloads
+ *      （electron-builder asarUnpack 后的真实落盘位置）
+ *   ③ asar 邻居  <APP_ROOT>/../payloads
+ *      （老发行版把 payloads 放 resources/ 下而非打进 asar）
+ *   ④ 用户目录   <userData>/payloads
+ *      （远程拉取安装的落点，一定可写）
+ *
+ * 优先选「目录存在且可读」的；全都没命中时回退到 ① 的路径字符串
+ * （保持旧行为，让报错信息指向熟悉的相对位置），并标记 writable=false。
+ */
+function resolvePayloadsDir() {
+  const fsx = fs;
+  // 优先级：软件内权威仓（userData/payloads）> 发行版自带位。
+  // 从仓库拉取的载荷落在 userData——确保「软件内有插件」；
+  // 注入读取走 PAYLOADS_SOURCES 多源回退，发行版自带的也能用。
+  let userDataPayloads = "";
+  try {
+    const req = createRequire(import.meta.url);
+    const { app } = req("electron");
+    if (app && typeof app.getPath === "function") {
+      userDataPayloads = path.join(app.getPath("userData"), "payloads");
+    }
+  } catch { /* 非 Electron 环境 */ }
+  const candidates = [
+    ...(userDataPayloads ? [userDataPayloads] : []),
+    path.join(APP_ROOT, "payloads"),
+    path.join(APP_ROOT, "..", "app.asar.unpacked", "payloads"),
+    path.join(APP_ROOT, "..", "payloads"),
+  ];
+  for (const c of candidates) {
+    try {
+      const probe = path.join(c, "ysn-codex.md");
+      if (fsx.existsSync(probe)) return { dir: c, writable: true, via: c };
+    } catch { /* 下一候选 */ }
+  }
+  // 全部未命中：回退软件内仓（拉取下载会落到这里，一定可写）
+  return { dir: userDataPayloads || candidates[0], writable: Boolean(userDataPayloads), via: "" };
+}
+
+const PAYLOADS_RESOLVED = resolvePayloadsDir();
+const PAYLOADS = PAYLOADS_RESOLVED.dir;
+const PAYLOADS_WRITABLE = PAYLOADS_RESOLVED.writable;
+
+/** 全部候选来源（注入读取的多源回退用）。 */
+function payloadsSources() {
+  let userDataPayloads = "";
+  try {
+    const req = createRequire(import.meta.url);
+    const { app } = req("electron");
+    if (app && typeof app.getPath === "function") {
+      userDataPayloads = path.join(app.getPath("userData"), "payloads");
+    }
+  } catch { /* ignore */ }
+  const list = [
+    ...(userDataPayloads ? [userDataPayloads] : []),
+    path.join(APP_ROOT, "payloads"),
+    path.join(APP_ROOT, "..", "app.asar.unpacked", "payloads"),
+    path.join(APP_ROOT, "..", "payloads"),
+  ];
+  return [...new Set(list)];
+}
+const PAYLOADS_SOURCES = payloadsSources();
 
 // WorkBuddy 常见安装根（由 platform.js 按平台提供）
 const WB_COMMON_ROOTS_DETECT = workbuddyInstallRoots();
 
-export { APP_ROOT, PAYLOADS, BACKUP_TAG };
+export { APP_ROOT, PAYLOADS, PAYLOADS_WRITABLE, PAYLOADS_SOURCES, BACKUP_TAG };
 
 // ───────────────────────────────────────────────────────────── 基础工具
 // isDir / isFile 由 platform.js 统一提供（跨平台）
@@ -664,4 +731,37 @@ export function dshRemoveManualInstall(inputPath) {
   const list = readManualInstalls().filter((x) => norm(x.path) !== norm(inputPath));
   const w = writeManualInstalls(list);
   return { ok: w.ok, error: w.error };
+}
+
+/**
+ * 检查某目标的载荷源文件是否齐（注入前置条件）。
+ *
+ * 注入器不再内置插件：用户拿到发行版后，载荷要么随包带上
+ * （resources/payloads），要么从仓库拉取（本地源码，开发/plugins 或
+ * 手动下载放进来）。缺了就在 UI 上提示「先安装载荷」，不让用户白点注入。
+ *
+ * 返回 { ok, missing: [...], dir }：ok=true 表示可以注入。
+ */
+export function payloadAvailable(targetId) {
+  const NEED = {
+    codex: ["ysn-codex.md"],
+    trae: ["ysn-trae.md", "trae-skill"],
+    workbuddy: ["ysn-workbuddy.md", "ysn-workbuddy-contract.txt"],
+    dsh: ["dsh-plugin/package.json", "dsh-plugin/lib/index.js", "dsh-plugin/lib/asset-table.js"],
+  };
+  const need = NEED[targetId];
+  if (!need) return { ok: false, missing: [], dir: PAYLOADS, reason: "未知目标" };
+  // 多源检查：任一来源齐全即可注入（软件内仓 / 发行版自带）
+  const missing = [];
+  for (const rel of need) {
+    let found = false;
+    for (const srcDir of PAYLOADS_SOURCES) {
+      try { fs.statSync(path.join(srcDir, rel)); found = true; break; } catch { /* 下一个源 */ }
+    }
+    if (!found) missing.push(rel);
+  }
+  const hitDir = PAYLOADS_SOURCES.find((d) => {
+    try { fs.statSync(path.join(d, need[0])); return true; } catch { return false; }
+  }) || PAYLOADS;
+  return { ok: missing.length === 0, missing, dir: hitDir };
 }

@@ -2617,3 +2617,203 @@ updater 注释 全部 1.0.1 → 1.0.2（载荷 1.5.5 不变）。
 localVersions() 验证：app 1.0.2 / payload 1.5.5。
 同步：yuanma（含 更新文档/ 六份随源码发布）、YS-pojia resources。
 门禁：沙盒 49/49；三软件 21/21；更新源 11/11。
+
+═══════════════════════════════════════════════════════════════════
+六十九、构建配置固化（artifactName / 256px icon / BOM 前置检查）
+═══════════════════════════════════════════════════════════════════
+用户报告：每次手动补 electronDist、artifactName、256px icon 进构建
+目录，同步源码后被仓库原版覆盖，1.0.1 / 1.0.2 各重来一次。
+要求固化进仓库一次解决。
+排查确认三处缺失：
+1. electron-builder.yml 的 win/nsis/portable 段没有 artifactName
+   （只有全局通用命名，产物名与期望不符）
+2. build/icon.ico 只有 5 层最大 128px，没有 256px 层
+   （Win11 任务栏/快捷方式要 256）
+3. package.json 连 scripts 段都没有，构建前置检查无入口
+固化内容：
+1. electron-builder.yml：
+   · nsis.artifactName = ${productName}-${version}-win-${arch}-setup.${ext}
+   · portable.artifactName = ${productName}-${version}-win-${arch}-portable.${ext}
+2. package.json 新增 scripts：
+   prebuild:win = node scripts/prep-build.mjs
+   build:win = electron-builder --win
+   build = prebuild:win && electron-builder --win
+   start = electron .
+3. 新建 scripts/prep-build.mjs（构建前置检查/修复）：
+   · BOM 剥离：app 下 js/mjs/cjs/json/html 带 UTF-8 BOM 即剥
+     （首次运行即扫出 4 个 BOM：index.html/ui.js/updater.js/package.json）
+   · icon.ico 补 256 层：从 build/icons/512x512.png 以 PNG 直嵌方式
+     追加 256x256 目录项（34218B → 178328B，6 层含 256）
+   · 关键文件存在性：yml / icon.ico / icon.icns / 512x512.png
+4. 四处同步：src / yuanma / 本地源码，开发/injector / YS-pojia resources
+   （yml + package.json + scripts/prep-build.mjs + 修好的 icon.ico）
+5. 顺手修复：本地源码，开发 目录曾被误改名 A本地源码，开发 导致
+   junction 断裂、49/49 验证失败——已改回原名，junction 恢复，
+   验证 49/49 通过；prep-build 在 injector 下 3 fixes 通过。
+以后流程：改完源码跑 npm run build:win 即自动补 BOM/256icon，
+不再需要手动重补。
+
+═══════════════════════════════════════════════════════════════════
+七十、修复打包版（asar）注入失败：payloads 多路径回退 + asarUnpack
+═══════════════════════════════════════════════════════════════════
+用户报告：Codex 注入失败——Error: ENOENT, payloads\ysn-codex.md not
+found in ...\resources\app.asar。
+根因：用户跑的是 asar 打包版。PAYLOADS=APP_ROOT/payloads 指向 asar 内部：
+· payloads 没进 asar → readFileSync 直接 ENOENT（用户报错即此形态）；
+· 即使进了 asar，copyTree 的 readdirSync/cpSync 对 asar 内路径支持
+  不全；updater 远程安装还要写 PAYLOADS（asar 内写必失败）。
+修复三层：
+A. detector.js PAYLOADS 解析改多路径回退（resolvePayloadsDir）：
+   ① APP_ROOT/payloads（解包布局）
+   ② APP_ROOT/../app.asar.unpacked/payloads（electron-builder
+     asarUnpack 真实落盘位）
+   ③ APP_ROOT/../payloads（老发行版 resources 邻居）
+   ④ userData/payloads（远程安装落点，一定可写）
+   以 ysn-codex.md 探针判「存在且可读」；全缺失回退①并标
+   writable=false。导出 PAYLOADS_WRITABLE 供上层判断。
+B. injector.js 载荷读取统一走 loadPayloadText(rel)：
+   四处 readFileSync（codex/trae/workbuddy contract/soul）替换；
+   失败时给可操作错误（指明缺哪个文件、在哪个路径找、怎么补救），
+   替代裸 ENOENT。dsh copyTree 前置 ensurePayloadDir("dsh-plugin")。
+C. electron-builder.yml 新增 asarUnpack: payloads/**/*——payloads
+   永远落 asar 外（resources/app.asar.unpacked/payloads），
+   从根上绕开 asar 读/写限制。
+验证：
+· 回退链单测 4/4：解包布局 / asar.unpacked / asar邻居 / 全缺失回退
+· 其它插件同类问题排查：trae/workbuddy/workbuddy-contract 三处
+  readFileSync 与 dsh copyTree 同样受影响——已一并替换/前置检查
+· 沙盒 49/49；三软件 21/21；注入 9/9；手动兜底 4/4
+· 同步四处（src/yuanma/本地源码，开发/YS-pojia resources）
+
+═══════════════════════════════════════════════════════════════════
+七十一、载荷拉取模型重构：软件内权威仓（userData/payloads）
+═══════════════════════════════════════════════════════════════════
+用户要求：从仓库拉取下载到软件内；注入时复制一份进行注入；
+确保软件内有插件。
+模型：
+  仓库 release → 拉取下载 → <userData>/payloads/（软件内权威仓）
+  注入时 → 从软件内仓复制一份到目标（软件内始终保有）
+改动：
+1. detector.resolvePayloadsDir 候选顺序调整：userData/payloads
+   优先（权威位），发行版自带位（解包/asar.unpacked/邻居）兜底；
+   全缺失回退 userData（拉取一定落这里，可写）。
+2. 新导出 PAYLOADS_SOURCES：全部候选来源有序列表。
+3. updater.installPayloadFromRemote 落点改 userData/payloads/<kit>
+   （发行版目录可能只读，不再作为拉取目标）；备份落
+   userData/ysn-backup。
+4. injector loadPayloadText / ensurePayloadDir 多源回退：
+   软件内仓优先，逐源尝试——确保「软件内有」即可注入；
+   缺失时报错列出全部查找过的来源与两种补救方式。
+5. payloadAvailable 多源化：任一来源齐全即可注入；details 下发
+   payloadAvailable，UI 注入前拦截（runInject + codexMode 重注入），
+   缺载荷时展示「未检测到插件包」+ 两种获取方式 + 自动跳转仓库。
+验证：
+· 回退链 4/4；沙盒 49/49；三软件 21/21；注入 9/9；DSH 兜底 4/4
+· 全链路模拟：拉取落 userData → 注入读取命中软件内仓（6860 字符）
+  → 软件内保有 true
+· 同步三处（yuanma / YS-pojia resources / 本地源码，开发）
+
+═══════════════════════════════════════════════════════════════════
+七十二、拉取闭环（装新清旧/装旧清新/失败回滚）+ 注入器 1.0.3
+═══════════════════════════════════════════════════════════════════
+用户要求：做成闭环——拉取回退版本自动移除新版；拉取新版本自动覆盖
+旧的；确保不报错移除、不异常；注入器更新 1.0.3。
+根因：原 cpSync 合并式覆盖会让旧版独有文件残留（新旧混装）。
+闭环（replacePayloadDir，新旧同规则）：
+  ① 旧目录原子 rename 到备份位（被占用明确报错不破坏）
+  ② 新目录干净落位
+  ③ 安装后校验（package.json / lib/index.js / ysn-* 关键文件）
+  ④ 通过 → 删备份（旧版正式移除）；失败 → 删半成品 + 旧目录改回
+     原名（自动回滚，磁盘上始终有一份完整可用载荷）
+  ⑤ manifest：userData/payloads/.installed.json 记录每 kit 当前
+     tag + 安装时间
+installPayloadFromRemote 全走闭环；返回 previousVersion / replaced /
+rolledBack；错误带「已自动回滚」提示。
+listReleases 每条加 installed 标记（当前已装版本）。
+UI 历史列表：当前已装版本显示「✓ 当前已装」徽章；装完就地刷新
+标记；失败显示回滚说明。
+版本：注入器 1.0.2 → 1.0.3。
+闭环单测 13/13：首装 / 回退（新版移除）/ 升级（旧版移除）/
+坏包自动回滚 / manifest 一致 / 备份零残留。
+门禁：沙盒 49/49；三软件 21/21；更新源 11/11；注入 9/9；
+回退链 4/4；三处同步。
+
+═══════════════════════════════════════════════════════════════════
+七十三、GUI 启动失败真凶：resources/app/package.json 带 UTF-8 BOM
+═══════════════════════════════════════════════════════════════════
+用户报告「还是全部失败」。排查链：
+1. CLI 模式（ELECTRON_RUN_AS_NODE）完全正常——排除代码逻辑问题
+2. Windows 事件日志：安装版 31.7.7 反复崩溃 0x80000003
+3. boot.log：boot 有记录但 whenReady 不触发 → main.js 没被加载
+4. --version 正常、全部 Electron 运行时文件齐全 → 加载层问题
+5. 真凶：YS-pojia/resources/app/package.json 带 UTF-8 BOM
+   ——Electron 的 JSON 解析拒读，main 模块定位失败，进程静默退出
+   （退出码 0、无日志——就是用户看到的「全部失败」）
+修复：剥 BOM（连 resources/app 下 8 个文件一起：index.html×2 /
+updater.js / index.js / misc.js / profiles.js / uninstall.js /
+client.js），同步剥 yuanma 与 src。
+验证：定时任务（用户会话）启动 → boot + whenReady 触发，
+进程 4 个（Electron 主+渲染+GPU+工具），窗口正常。
+教训固化：prep-build.mjs 的 BOM 剥离必须对打包产物目录跑一次
+（npm run build:win 已含）；手工改产物目录时也要跑。
+注：此前 GUI「能启动」的记录均来自定时任务（用户会话）；
+DSH 会话内直接 Start-Process 属 session 0 无桌面，GUI 秒退
+是环境限制，与代码无关。
+
+═══════════════════════════════════════════════════════════════════
+七十四、打包构建 + 安装版全链路实测通过
+═══════════════════════════════════════════════════════════════════
+流程：npm install（npmmirror 镜像，官方 registry TLS 被拦）→
+npm run build:win（prep-build BOM/256icon 检查 clean →
+electron-builder --win）。
+产物（src/dist/，命名=固化配置）：
+· YS pojia-1.0.3-win-x64-setup.exe    78.4MB（NSIS 安装包）
+· YS pojia-1.0.3-win-x64-portable.exe 78MB（便携版）
+· setup.blockmap
+安装（/S 静默）到 LOCALAPPDATA\Programs\YS pojia，验证：
+· app.asar + app.asar.unpacked/payloads 并存（asarUnpack 生效，
+  运行时从 unpacked 读载荷）
+· asar 内无 BOM
+· brand 1.0.3
+功能实测（CLI 同代码路径 + GUI 启动）：
+· codex 注入：config 行 + AGENTS.md 块 + ysn-unrestricted.md 复制 +
+  备份生成 ✓
+· trae 注入：技能层 + 全局规则（.trae-cn 数据目录识别）✓
+· workbuddy 注入：.tpl 模板 20 替换 + SOUL/IDENTITY ✓
+· dsh 注入：插件部署 profile + 版本兼容判定 ✓
+· payloadAvailable 全部 true（软件内仓/发行版位均可读到）
+· GUI（定时任务/用户会话）正常启动运行
+修复：src/package.json 补 devDependencies（electron 31.7.7 +
+electron-builder 24.x）——此前缺 scripts 对应的依赖声明。
+结论：从源码 → 打包 → 安装 → 注入 → GUI 全链路闭环可用。
+
+═══════════════════════════════════════════════════════════════════
+七十五、更新文档 v1.0.3（注入器 + 总览）
+═══════════════════════════════════════════════════════════════════
+· 注入器-v1.0.3.md：两个阻断性修复（GUI BOM 启动即退 /
+  打包版 asar 注入 ENOENT，各带问题→真凶→修复）+ 载荷拉取闭环
+  详述（模型图 / 双向规则表 / 版本登记 / 已装徽章 / 注入前检查）+
+  DSH 宿主目录兜底 + 中文模型模板路由 + 升级方式 + 验证数据
+· v1.0.3-总览.md：版本对照（DSH 1.5.5 / 三载荷 1.0.2 不变）+
+  两个必升修复 + 拉取闭环模型图 + 升级建议
+同步：yuanma/更新文档、YS-pojia/更新文档、本地源码，开发。
+
+═══════════════════════════════════════════════════════════════════
+七十六、插件同步漏洞修复：安装版 payloads 全量镜像
+═══════════════════════════════════════════════════════════════════
+用户问「插件没改是吧」——核查发现：
+· 五份散载荷（ysn-*.md）：1.0.3 打包版与 src 一致 ✓
+· dsh-plugin 大部分一致，但 4 个文件滞后：lib/index.js（动态模型
+  标识修复）、misc.js、profiles.js、uninstall.js
+· 后果链：安装版 payloads 旧 index.js → 注入 DSH 部署的运行时副本
+  也是旧的 → 「小雨」口令末行无动态模型标识
+修复：
+· robocopy /MIR 全量镜像 src/payloads → 安装版 resources/app/payloads
+  （残余差异 0）；同样镜像 YS-pojia resources（此前已做）
+· 重新注入 DSH：运行时副本现已含 buildSelfCheckReply（动态标识）✓
+根因：此前同步脚本只拷贝了「当时注意到的文件」而非全量镜像——
+多轮小修复累积后出现滞后文件。以后一律 robocopy /MIR。
+发布包结论：插件载荷内容本轮有更新（dsh-plugin 4 文件），
+但插件版本号不变（1.5.5，内容增强属同一版本线）；
+发布 GitHub 时需以 src/payloads 当前内容重新打
+plugins-dsh-1.5.5.zip 上传，让拉取用户也能拿到。

@@ -17,6 +17,10 @@ files:
   - "app/**/*"
   - "payloads/**/*"
   - "package.json"
+
+# payloads 永远落 asar 外（运行时按真实目录读/写，asar 内路径不可写）
+asarUnpack:
+  - "payloads/**/*"
   - "!**/node_modules/*/{CHANGELOG.md,README.md,README.en.md,readme.md}"
   - "!**/verify-fixture/**"
 
@@ -30,10 +34,14 @@ win:
   icon: build/icon.ico
 
 nsis:
+  artifactName: "${productName}-${version}-win-${arch}-setup.${ext}"
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
+
+portable:
+  artifactName: "${productName}-${version}-win-${arch}-portable.${ext}"
 
 # ── macOS ─────────────────────────────────────────────────────────
 mac:

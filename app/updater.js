@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 云更新检测 —— 按目标独立检测。
  *
  * ═══════════════════════════════════════════════════════════════════════
@@ -21,10 +21,10 @@
  *  DSH 有两条版本线
  * ═══════════════════════════════════════════════════════════════════════
  *
- *   app     注入器自身   resources/app/package.json        → 1.0.2
+ *   app     注入器自身   resources/app/package.json        → 1.0.3
  *   载荷    ys-pojia     payloads/dsh-plugin/package.json  → 1.5.3
  *
- * 仓库 tag 跟的是**载荷**线。拿注入器 1.0.2 去比 tag v1.5.3 会永远显示
+ * 仓库 tag 跟的是**载荷**线。拿注入器 1.0.3 去比 tag v1.5.3 会永远显示
  * 「有新版」且下载物对不上。两条线分开返回，界面分别展示。
  *
  * ═══════════════════════════════════════════════════════════════════════
@@ -40,7 +40,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { PAYLOADS, APP_ROOT } from "./detector.js";
+import { PAYLOADS, PAYLOADS_SOURCES, APP_ROOT } from "./detector.js";
 
 /* ═══════════════════════════════════════════════════════════════════
    更新源登记表
@@ -518,6 +518,87 @@ export function releasePageUrl(targetId = "dsh") {
  * 安装 = 下载该 tag 的载荷资产 → 解包覆盖本地 payloads → 走既有注入。
  */
 
+/**
+ * 原子替换载荷目录 + 安装后校验 + 失败自动回滚。
+ *
+ * 闭环语义（新旧版本同规则）：
+ *   装「新」版本 → 旧版自动移除（校验通过后删备份）
+ *   装「旧」版本（回退）→ 现有新版自动移除（同上）
+ *   两方向都是：旧目录改名到备份 → 新目录落位 → 校验 → 通过则删备份，
+ *   失败则新目录删除、旧目录改回原名——任何时刻磁盘上都有一份完整可用
+ *   的载荷，不报错、不残留、不混装。
+ */
+function replacePayloadDir(newSrcRoot, destDir, opts = {}) {
+  const log = opts.log || (() => {});
+  const version = String(opts.version || "");
+  const backupDir = path.join(
+    path.dirname(destDir), "..", "ysn-backup",
+    `payloads-${path.basename(destDir)}-${Date.now()}`,
+  );
+
+  // ① 旧目录原子改名到备份位
+  let hadOld = false;
+  if (fs.existsSync(destDir)) {
+    try {
+      fs.mkdirSync(path.dirname(backupDir), { recursive: true });
+      fs.renameSync(destDir, backupDir);
+      hadOld = true;
+      log(`旧版本已移到备份：${path.basename(backupDir)}`);
+    } catch (e) {
+      return { ok: false, error: `旧载荷目录被占用（目标软件可能正在运行）: ${e.message}`, rolledBack: true };
+    }
+  }
+
+  // ② 新目录落位
+  try {
+    fs.cpSync(newSrcRoot, destDir, { recursive: true });
+  } catch (e) {
+    try { fs.rmSync(destDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    if (hadOld) { try { fs.renameSync(backupDir, destDir); } catch { /* ignore */ } }
+    return { ok: false, error: "新载荷落位失败: " + e.message, rolledBack: true };
+  }
+
+  // ③ 安装后校验：关键文件在位
+  const keyProbe = ["package.json", "lib/index.js", "README.md"];
+  let valid = fs.existsSync(destDir);
+  if (valid) {
+    const anyKey = keyProbe.some((k) => fs.existsSync(path.join(destDir, k))) ||
+      fs.readdirSync(destDir).some((f) => f.startsWith("ysn-"));
+    valid = anyKey;
+  }
+  if (!valid) {
+    try { fs.rmSync(destDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    if (hadOld) { try { fs.renameSync(backupDir, destDir); } catch { /* ignore */ } }
+    return { ok: false, error: "新载荷校验失败（关键文件缺失）——已自动回滚到旧版本", rolledBack: true };
+  }
+
+  // ④ 校验通过 → 删旧备份（旧版本正式移除）
+  if (hadOld) {
+    try { fs.rmSync(backupDir, { recursive: true, force: true }); log("旧版本已移除"); } catch { /* ignore */ }
+  }
+
+  // ⑤ 版本 manifest
+  try {
+    const mf = path.join(path.dirname(destDir), ".installed.json");
+    let m = {};
+    try { m = JSON.parse(fs.readFileSync(mf, "utf8")); } catch { /* 首次 */ }
+    m[path.basename(destDir)] = { version, installedAt: new Date().toISOString() };
+    fs.writeFileSync(mf, JSON.stringify(m, null, 2), "utf8");
+  } catch { /* ignore */ }
+
+  return { ok: true, action: hadOld ? "replace" : "install", backupDir, version };
+}
+
+/** 读某 kit 当前安装的版本（.installed.json）。 */
+function installedVersionOf(destDir) {
+  try {
+    const mf = path.join(path.dirname(destDir), ".installed.json");
+    const m = JSON.parse(fs.readFileSync(mf, "utf8"));
+    const e = m[path.basename(destDir)];
+    return e ? e.version : "";
+  } catch { return ""; }
+}
+
 /** 列出某目标仓库的历史 release（默认最近 20 条）。 */
 export async function listReleases(targetId, limit = 20) {
   const src = UPDATE_SOURCES[targetId];
@@ -533,6 +614,14 @@ export async function listReleases(targetId, limit = 20) {
       publishedAt: r.published_at || "",
       url: r.html_url || `https://github.com/${src.repo}/releases/tag/${r.tag_name}`,
       body: String(r.body || "").slice(0, 4000),
+      installed: (() => {
+        try {
+          const relDir = { codex: "codex-kit", trae: "trae-kit", workbuddy: "workbuddy-kit", dsh: "dsh-plugin" }[targetId];
+          if (!relDir) return false;
+          const destDir2 = path.join(PAYLOADS_SOURCES[0] || PAYLOADS, relDir);
+          return installedVersionOf(destDir2) === String(r.tag_name || "").replace(/^v/i, "");
+        } catch { return false; }
+      })(),
       assets: (r.assets || []).map((a) => ({ name: a.name, size: a.size, url: a.browser_download_url })),
     }));
   return { ok: true, target: targetId, repo: src.repo, releases: list };
@@ -592,7 +681,10 @@ export async function installPayloadFromRemote(targetId, tag, opts = {}) {
   log("下载完成，解包…");
 
   // 3) 解包（zip → 目标目录）。用 PowerShell Expand-Archive（Win）或 unzip。
-  const destDir = path.join(PAYLOADS, relDir);
+  // 落点 = 软件内权威仓（userData/payloads/<kit>），确保「软件内有插件」；
+  // 发行版自带目录可能只读（asar/Program Files），不作为拉取目标。
+  const userDataDir = PAYLOADS_SOURCES[0] || PAYLOADS;
+  const destDir = path.join(userDataDir, relDir);
   let extractOk = false;
   try {
     const { execSync } = createRequire(import.meta.url)("node:child_process");
@@ -610,26 +702,31 @@ export async function installPayloadFromRemote(targetId, tag, opts = {}) {
   }
   if (!extractOk) return { ok: false, error: "解包失败", releaseUrl };
 
-  // 4) 覆盖本地 payloads 对应目录（先备份）
-  const backupDir = path.join(PAYLOADS, "..", "ysn-backup", `payloads-${targetId}-${Date.now()}`);
-  try {
-    if (fs.existsSync(destDir)) fs.mkdirSync(path.dirname(backupDir), { recursive: true }), fs.renameSync(destDir, backupDir);
-  } catch { /* 备份失败不阻断，覆盖继续 */ }
-  // x/ 里可能是 <name>/ 前缀或直接文件，两种都兼容
+  // 4) 闭环替换：旧版自动移除 / 新版落位 / 校验 / 失败自动回滚。
+  //    装「新」tag 与装「旧」tag（回退）走同一闭环——双向都保证
+  //    磁盘上始终有一份完整可用载荷，不混装、不残留、不报错移除失败。
   const inner = exDir;
   let srcRoot = inner;
   const entries = fs.readdirSync(inner);
   if (entries.length === 1 && fs.statSync(path.join(inner, entries[0])).isDirectory()) {
     srcRoot = path.join(inner, entries[0]);
   }
-  fs.mkdirSync(path.dirname(destDir), { recursive: true });
-  fs.cpSync(srcRoot, destDir, { recursive: true });
-  log(`载荷已更新到 ${destDir}`);
+  const prevVersion = installedVersionOf(destDir);
+  const rep = replacePayloadDir(srcRoot, destDir, { version: tag, log });
+  if (!rep.ok) {
+    // 回滚已自动完成——把明确状态告诉 UI
+    return { ok: false, error: rep.error, releaseUrl, rolledBack: true, previousVersion: prevVersion };
+  }
+  log(`v${tag} 安装完成` + (rep.action === "replace" && prevVersion ? `（已自动移除旧版 v${prevVersion}）` : ""));
 
   // 5) 校验和（清理前算）+ 清理
   const zipHash = crypto.createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex").slice(0, 16);
   try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
-  return { ok: true, target: targetId, tag, destDir, backupDir, sha256: zipHash };
+  return {
+    ok: true, target: targetId, tag, destDir,
+    previousVersion: prevVersion, replaced: rep.action === "replace",
+    sha256: zipHash,
+  };
 }
 
 /** rawFetch 二进制下载支持（存在 binary+dest 时写文件）。 */

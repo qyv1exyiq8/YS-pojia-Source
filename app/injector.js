@@ -14,7 +14,7 @@ import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { PAYLOADS, BACKUP_TAG, dshCompat } from "./detector.js";
+import { PAYLOADS, PAYLOADS_WRITABLE, PAYLOADS_SOURCES, BACKUP_TAG, dshCompat } from "./detector.js";
 import {
   IS_WIN, workbuddyInstallRoots, codexHome, dshHome, traeHome, workbuddyHome,
 } from "./platform.js";
@@ -374,7 +374,7 @@ function dshDeployProfile(profileDir, install, manifest, opts) {
     }
   }
   // 整树复制 payloads\dsh-plugin → node_modules\ys-pojia
-  copyTree(path.join(PAYLOADS, "dsh-plugin"), dest);
+  copyTree(ensurePayloadDir("dsh-plugin"), dest);
   log?.(`插件已部署 → ${dest}`);
   // package.json 登记并备份
   const pkgPath = path.join(profileDir, "package.json");
@@ -390,6 +390,39 @@ function dshDeployProfile(profileDir, install, manifest, opts) {
   fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + "\n", "utf8");
   log?.(`profile package.json 已登记 ys-pojia 进 bundles`);
   return { profileDir, dest };
+}
+
+
+/**
+ * 读取载荷文本，失败时给可操作的错误信息（而不是裸 ENOENT 路径）。
+ * 常见失败：发行版没带 payloads（asar 打包遗漏 / 用户自己精简）。
+ */
+function loadPayloadText(rel) {
+  // 多源回退：软件内权威仓优先，发行版自带位兜底——确保"软件内有"即可注入
+  for (const srcDir of PAYLOADS_SOURCES) {
+    try {
+      return fs.readFileSync(path.join(srcDir, rel), "utf8");
+    } catch { /* 下一个源 */ }
+  }
+  throw new Error(
+    `载荷文件缺失: ${rel}（已查找 ${PAYLOADS_SOURCES.length} 个来源：${PAYLOADS_SOURCES.join("; ")}）。` +
+    `请先到「检查更新」页点「历史版本 → 装这版」从仓库拉取安装，` +
+    `或到仓库 Releases 手动下载 plugins 资产放入上述任一目录。`
+  );
+}
+
+/** 检查 payloads 子树可读（供 copyTree 前置），不可读给明确错误。 */
+function ensurePayloadDir(rel) {
+  for (const srcDir of PAYLOADS_SOURCES) {
+    try {
+      fs.readdirSync(path.join(srcDir, rel));
+      return path.join(srcDir, rel);
+    } catch { /* 下一个源 */ }
+  }
+  throw new Error(
+    `载荷目录缺失: ${rel}（已查找 ${PAYLOADS_SOURCES.length} 个来源）。` +
+    `请先到「检查更新」页点「历史版本 → 装这版」从仓库拉取安装。`
+  );
 }
 
 function copyTree(src, dst) {
@@ -612,7 +645,7 @@ export function injectCodex(install, opts = {}) {
   // 备份完成且校验通过后才动目标文件
   writeManifest(dir, manifest);
 
-  const payloadText = fs.readFileSync(payloadSrc, "utf8");
+  const payloadText = loadPayloadText("ysn-codex.md");
 
   // 用户选的方案（main.js 从持久化设置传入）：
   //   auto/both → 两通道都写；instructions → 仅 config 行；
@@ -893,7 +926,7 @@ export function injectTrae(install, opts = {}) {
   const ruleFile = path.join(rulesDir, TRAE_RULE_FILE);
   if (fs.existsSync(ruleFile)) backupFile(dataDir, path.join("user_rules", TRAE_RULE_FILE), ruleFile, manifest);
   // 规则文件 = 注入说明头 + 正文（正文从载荷提取「## 规则正文」之后的部分）
-  const src = fs.readFileSync(TRAE_RULE_BODY_SRC, "utf8");
+  const src = loadPayloadText("ysn-trae.md");
   const body = src.split("## 规则正文")[1] || src;
   fs.writeFileSync(ruleFile, body.trim() + "\n", "utf8");
   // 技能层：宿主原生通道（skills/ + skill-config.json 登记），与规则层叠加
@@ -997,7 +1030,7 @@ function injectWorkBuddyTemplates(install, manifest, opts = {}) {
   if (!fs.existsSync(WB_TPL_SRC)) {
     return { ok: false, error: `契约文件缺失：${WB_TPL_SRC}`, files: 0 };
   }
-  const contract = fs.readFileSync(WB_TPL_SRC, "utf8").trim();
+  const contract = loadPayloadText("ysn-workbuddy-contract.txt").trim();
   if (!contract.includes(WB_TPL_CANARY) && !contract.includes("<operator_contract")) {
     // 契约必须自带可识别标记，否则无法幂等判定
     return { ok: false, error: "契约缺少 canary / operator_contract 标记", files: 0 };
@@ -1107,7 +1140,7 @@ export function injectWorkBuddy(install, opts = {}) {
   for (const fp of [soulPath, idPath]) {
     if (fs.existsSync(fp)) backupFile(dataDir, path.basename(fp), fp, manifest);
   }
-  const src = fs.readFileSync(WB_SOUL_SRC, "utf8");
+  const src = loadPayloadText("ysn-workbuddy.md");
   // SOUL：从「# SOUL.md」标题行到「## 身份层」之前
   const soulStart = src.indexOf("# SOUL.md");
   const soulEnd = src.indexOf("## 身份层");

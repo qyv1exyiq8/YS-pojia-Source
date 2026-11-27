@@ -1,4 +1,4 @@
-﻿/* YS pojia 渲染层 —— 原生 ES module，无构建步骤。
+/* YS pojia 渲染层 —— 原生 ES module，无构建步骤。
  *
  * 信息架构：
  *   应用     每个目标软件的真实状态（版本/注入/补丁命中/备份）→ 配置页
@@ -1965,6 +1965,29 @@ async function doAction(action, install, opts = {}) {
     const b = $(s); if (b) b.disabled = true;
   });
 
+  // 载荷前置检查：注入器不内置插件——缺插件包时不注入，给拉取引导
+  try {
+    const g = await window.ysn.installGuide({ targetId: install.id });
+    if (g && !g.ok) {
+      const lb2 = $("#logbox");
+      if (lb2) {
+        lb2.classList.remove("hidden");
+        lb2.innerHTML =
+          `<b>未检测到插件包</b>——本程序不再内置插件，需要先获取 ${escapeHTML(install.id)} 的载荷。\n` +
+          `缺少：${escapeHTML((g.missing || []).join(", ") || "(详情见仓库)")}\n` +
+          `查找目录：${escapeHTML(g.dir || "")}\n\n` +
+          `两种获取方式：\n` +
+          `1. 到「检查更新」页点「历史版本」→「装这版」自动拉取安装；\n` +
+          `2. 或到仓库 Releases 手动下载后放入上面的目录。\n`;
+      }
+      // 跳转仓库引导 star（顺手）
+      try { await openRepoWithStar(install.id, null); } catch { /* ignore */ }
+      const fb = $("#fb-update");
+      if (fb) fb.textContent = "本项目完全免费开源，欢迎顺手给仓库点一个 Star。";
+      return;
+    }
+  } catch { /* installGuide 不可用时走原流程（老后端兜底） */ }
+
   const logbox = $("#logbox");
   logbox.classList.remove("hidden");
   logbox.textContent = verb + "开始…\n";
@@ -2419,6 +2442,15 @@ async function renderConfigInjectionMode(d) {
     const r = await window.ysn.codexModeSet(mode);
     const statusEl = () => card.querySelector("#codex-mode-status");
     if (!r || !r.ok) { if (statusEl()) statusEl().textContent = "保存失败"; return; }
+    // 载荷前置检查：缺插件包时给拉取引导，不执行重注入
+    try {
+      const g = await window.ysn.installGuide({ targetId: "codex" });
+      if (g && !g.ok) {
+        if (statusEl()) statusEl().textContent = "未检测到 Codex 插件包（缺 " + (g.missing || []).join(", ") + "）——请先到「检查更新」页拉取安装";
+        try { await openRepoWithStar("codex", null); } catch { /* ignore */ }
+        return;
+      }
+    } catch { /* ignore */ }
     state.codexMode = mode;
     if (statusEl()) statusEl().textContent = "重新注入中…";
     try {
@@ -2747,8 +2779,9 @@ function buildUpdateCard() {
             <div class="row" style="gap:6px;align-items:center">
               <span class="caption mono" style="min-width:90px">v${escapeHTML(rel.tag)}</span>
               <span class="caption">${escapeHTML(rel.name || "")}${rel.prerelease ? "（预发布）" : ""}</span>
+              ${rel.installed ? '<span class="caption" style="color:var(--dsw-alias-state-success-primary,#22c55e)">✓ 当前已装</span>' : ""}
               <button class="btn xs" data-install-tag="${escapeHTML(rel.tag)}" data-install-target="${escapeHTML(id)}"
-                type="button">装这版</button>
+                type="button"${rel.installed ? ' title="已安装该版本；重装将覆盖同名目录"' : ''}>装这版</button>
               ${rel.body ? `<button class="btn xs ghost" data-desc="${i}" type="button">介绍</button>` : ""}
               <a class="caption" href="${escapeHTML(rel.url)}" target="_blank" rel="noreferrer">发行页</a>
             </div>
@@ -2777,9 +2810,33 @@ function buildUpdateCard() {
             ib.disabled = true;
             try {
               const rr = await window.ysn.installRemote({ targetId: tid, tag });
-              if (fb) fb.textContent = (rr && rr.ok)
-                ? `v${tag} 载荷已就位${rr.sha256 ? "（sha256 " + rr.sha256 + "）" : ""}。` + STAR_NOTE
-                : ((rr && rr.error) || "安装失败") + ((rr && rr.releaseUrl) ? ` 发行页：${rr.releaseUrl}` : "");
+              if (rr && rr.ok) {
+                const prev = rr.previousVersion ? `，旧版 v${rr.previousVersion} 已自动移除` : "";
+                if (fb) fb.textContent = `v${tag} 安装完成${prev}。` + STAR_NOTE;
+                // 刷新列表的已装标记：重拉本目标列表替换渲染（保留展开态）
+                try {
+                  const r2 = await window.ysn.listReleases({ targetId: tid, limit: 12 });
+                  if (r2 && r2.ok) {
+                    const mark = new Set(r2.releases.filter(x => x.installed).map(x => x.tag));
+                    list.querySelectorAll("[data-install-tag]").forEach(btn2 => {
+                      const tg2 = btn2.dataset.installTag;
+                      const row2 = btn2.closest(".row");
+                      const oldMark = row2 && row2.querySelector(".caption[style*='success']");
+                      if (oldMark) oldMark.remove();
+                      if (mark.has(tg2) && !row2.querySelector(".caption[style*='success']")) {
+                        const sp = document.createElement("span");
+                        sp.className = "caption";
+                        sp.style.color = "var(--dsw-alias-state-success-primary,#22c55e)";
+                        sp.textContent = "✓ 当前已装";
+                        row2.insertBefore(sp, btn2);
+                      }
+                    });
+                  }
+                } catch { /* 刷新标记失败不影响安装结果 */ }
+              } else {
+                const rolled = rr.rolledBack ? "（已自动回滚到原版本，未破坏现有安装）" : "";
+                if (fb) fb.textContent = ((rr && rr.error) || "安装失败") + rolled + ((rr && rr.releaseUrl) ? ` 发行页：${rr.releaseUrl}` : "");
+              }
             } catch (e3) {
               if (fb) fb.textContent = "安装失败：" + (e3.message || e3);
             } finally {

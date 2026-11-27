@@ -34,6 +34,7 @@ contextBridge.exposeInMainWorld("ysn", {
   readPrompt: (payload) => ipcRenderer.invoke("ysn:readPrompt", payload),
   writePrompt: (payload) => ipcRenderer.invoke("ysn:writePrompt", payload),
   // DSH 手动兜底：选目录 + 登记
+  installGuide: (payload) => ipcRenderer.invoke("ysn:installGuide", payload),
   listReleases: (payload) => ipcRenderer.invoke("ysn:listReleases", payload),
   installRemote: (payload) => ipcRenderer.invoke("ysn:installRemote", payload),
   dshPickDir: () => ipcRenderer.invoke("ysn:dshPickDir"),

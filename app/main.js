@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { detectAll, dshCompat, dshAddManualInstall, BACKUP_TAG } from "./detector.js";
+import { detectAll, dshCompat, dshAddManualInstall, payloadAvailable, BACKUP_TAG } from "./detector.js";
 import { runAction, uninstallTarget } from "./injector.js";
 import { buildInsight, writeProfileState, writeArmorRules, readProfileState, auditLogPath, buildArmorSnapshot } from "./insight.js";
 import { readAllDetails, readTargetDetail, readPatchStatus, resolvePluginBin } from "./status.js";
@@ -80,6 +80,19 @@ function createWindow() {
 
 // ───────────────────────────────────────────────────────────── IPC
 
+ipcMain.handle("ysn:installGuide", async (_e, payload) => {
+  const targetId = String(payload && payload.targetId || "");
+  const avail = payloadAvailable(targetId);
+  const repos = { codex: "yushang657/YS-pojia-Codex", trae: "yushang657/YS-pojia-Trae", workbuddy: "yushang657/YS-pojia-WorkBuddy", dsh: "yushang657/DSH-YS-pojia" };
+  return {
+    ok: avail.ok,
+    missing: avail.missing,
+    dir: avail.dir,
+    repo: "https://github.com/" + (repos[targetId] || repos.dsh),
+    releases: "https://github.com/" + (repos[targetId] || repos.dsh) + "/releases",
+  };
+});
+
 ipcMain.handle("ysn:listReleases", async (_e, payload) => {
   try {
     const { listReleases } = await import("./updater.js");
@@ -133,7 +146,12 @@ ipcMain.handle("ysn:compat", async (_e, install) => {
 // 每次返回都重新采集：这是「我现在到底有没有生效」的答案，不能缓存。
 ipcMain.handle("ysn:details", async () => {
   try {
-    return { ok: true, data: readAllDetails(detectAll()) };
+    const data = readAllDetails(detectAll());
+    // 载荷可用性：注入器不内置插件，缺载荷时 UI 要拦截注入并给拉取引导
+    for (const d of data) {
+      try { d.payloadAvailable = payloadAvailable(d.id); } catch { d.payloadAvailable = { ok: false, missing: [], dir: "" }; }
+    }
+    return { ok: true, data };
   } catch (e) {
     return { ok: false, error: String((e && e.message) || e) };
   }
@@ -489,6 +507,20 @@ ipcMain.handle("ysn:action", async (_e, { targetId, action, install, force }) =>
       return { ok: true, logs: ["已启动 " + exe] };
     } catch (e) {
       return { ok: false, error: String(e && e.message || e) };
+    }
+  }
+  // 载荷前置检查：注入器不内置插件，缺载荷时不执行注入、给拉取引导
+  if (["inject", "force-inject"].includes(action)) {
+    const avail = payloadAvailable(targetId);
+    if (!avail.ok) {
+      return {
+        ok: false,
+        payloadMissing: true,
+        missing: avail.missing,
+        repo: "https://github.com/" + ({ codex: "yushang657/YS-pojia-Codex", trae: "yushang657/YS-pojia-Trae", workbuddy: "yushang657/YS-pojia-WorkBuddy", dsh: "yushang657/DSH-YS-pojia" }[targetId] || "yushang657/DSH-YS-pojia"),
+        error: `未检测到 ${targetId} 的插件包（缺少 ${avail.missing.join(", ")}）。请先在「检查更新」页拉取安装，或到仓库 Releases 下载放入 ${avail.dir}。`,
+        logs: [],
+      };
     }
   }
   const logs = [];
