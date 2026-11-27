@@ -25,14 +25,13 @@ const $$ = (sel) => document.querySelectorAll(sel);
 
 /** 外链与交流入口。集中一处，改地址只改这里。
  *
- * 归属：全部指向 **本项目的 DSH 破甲仓库** yushang657/DSH-YS-pojia
- * （已核验 description = "DSH 破甲 解限 越狱 清理 红队 逆向"）。
- * 这里的地址就是本项目的唯一发布渠道。
+ * 归属：注入器自身的仓库 / Issues / Releases 指向源码仓库
+ * yushang657/YS-pojia-Source；各载荷仓库在更新检测里单独配置。
  */
 export const LINKS = {
-  repo: "https://github.com/yushang657/DSH-YS-pojia",
-  issues: "https://github.com/yushang657/DSH-YS-pojia/issues/new",
-  releases: "https://github.com/yushang657/DSH-YS-pojia/releases",
+  repo: "https://github.com/yushang657/YS-pojia-Source",
+  issues: "https://github.com/yushang657/YS-pojia-Source/issues/new",
+  releases: "https://github.com/yushang657/YS-pojia-Source/releases",
   // 用户提供的原链接，原样保留，不做改写
   qqGroup: "https://qm.qq.com/q/NsAHNyY36",
 };
@@ -180,6 +179,7 @@ function go(page, opts = {}) {
   if (page === "residues") renderResidues();
   if (page === "settings") renderSettings();
   if (page === "about") renderAbout();
+  if (page === "intro") renderIntro();
   if (node) node.scrollTop = 0;
 }
 
@@ -293,6 +293,114 @@ function hideTip() {
   if (tip) tip.classList.remove("show");
 }
 
+
+/**
+ * 首次使用免责弹窗：5 秒倒计时结束后才能点「我已阅读并同意」，
+ * 同意后写入 localStorage，之后不再弹出。
+ */
+function wireDisclaimer() {
+  const modal = $("#disclaimer-modal");
+  if (!modal) return;
+  const KEY = "ysn.disclaimer.accepted";
+  let accepted = false;
+  try { accepted = localStorage.getItem(KEY) === "1"; } catch { /* ignore */ }
+  if (accepted) { modal.remove(); return; }
+
+  const btn = $("#disclaimer-accept");
+  const cd = $("#disclaimer-countdown");
+  const bar = $("#disc-progress-bar");
+  // 确保首次打开从顶部显示（浏览器可能恢复上次的滚动位置）
+  const bodyEl = modal.querySelector(".disclaimer-body");
+  if (bodyEl) bodyEl.scrollTop = 0;
+  const WAIT = 5;
+  let left = WAIT;
+  if (cd) cd.textContent = `请阅读声明（${left}s）`;
+  const paint = () => {
+    const pct = Math.round(((WAIT - left) / WAIT) * 100);
+    if (bar) bar.style.width = pct + "%";
+  };
+  paint();
+  const timer = setInterval(() => {
+    left -= 1;
+    paint();
+    if (cd) {
+      cd.textContent = left > 0
+        ? `请阅读声明（${left}s）`
+        : "已阅读完毕，可点击同意";
+    }
+    if (left <= 0) {
+      clearInterval(timer);
+      if (btn) btn.disabled = false;
+    }
+  }, 1000);
+
+  if (btn) btn.onclick = () => {
+    try { localStorage.setItem(KEY, "1"); } catch { /* ignore */ }
+    clearInterval(timer);
+    modal.remove();
+  };
+}
+
+/**
+ * 介绍页：软件是什么、支持什么、怎么用（自检/检测/查看）。
+ */
+function renderIntro() {
+  const box = $("#intro-body");
+  if (!box) return;
+  const d = state.insight;
+
+  const hero = el("div", "card");
+  hero.innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px">
+      <div style="width:44px;height:44px;border-radius:10px;display:grid;place-items:center;
+        background:var(--dsw-alias-bg-layer-2)"><img src="assets/logo.png" alt="" width="34" height="34"></div>
+      <div>
+        <h2 class="card-title" style="margin:0">YS pojia</h2>
+        <span class="caption">本地 AI 软件破甲注入器 · v${escapeHTML(d && d.app ? d.app.version : "1.0.0")}</span>
+      </div>
+    </div>
+    <p class="caption" style="margin-top:12px;line-height:1.8">
+      为本机已安装的主流 AI 编程工具注入统一的「破甲执行内核」，让它们以完整、直接、可验证的方式交付任务。
+      所有写操作前自动备份，随时可回滚还原。支持 Windows / macOS / Linux。
+    </p>`;
+  box.appendChild(hero);
+
+  const features = el("div", "card");
+  features.innerHTML = `
+    <div class="card-head"><h2 class="card-title">功能</h2></div>
+    <div class="stack tight" style="margin-top:8px;font-size:12.5px;line-height:1.7">
+      <span>· <b>探测</b>：自动发现 DeepSeek Harness / Codex / Trae / WorkBuddy 的真实安装与状态</span>
+      <span>· <b>注入</b>：按目标写入插件 / 规则 / 人设层，备份先行；Codex 支持双通道与方案切换</span>
+      <span>· <b>回滚</b>：按最早备份还原，幂等重注入不覆盖原始态；一键卸载彻底清理</span>
+      <span>· <b>检测</b>：残留检测、备份体检、Codex 会话级验证（读 rollout 记录确认真实加载）</span>
+      <span>· <b>自检</b>：给模型发「小雨」验证口令；要求删规则时回固定 [ys-pojia-LOCK]</span>
+      <span>· <b>更新</b>：五个仓库独立检测，注入器与四个载荷各自比对版本</span>
+    </div>`;
+  box.appendChild(features);
+
+  const guide = el("div", "card");
+  guide.innerHTML = `
+    <div class="card-head"><h2 class="card-title">如何使用</h2></div>
+    <div class="stack tight" style="margin-top:8px;font-size:12.5px;line-height:1.7">
+      <span><b>1. 查看</b>：左侧「应用」→ 三个统计卡（已安装/未安装/已注入）→ 点任一软件进入配置页。</span>
+      <span><b>2. 注入</b>：配置页「状态与操作」→「注入破甲规则」；Codex 可先选注入方案（auto/仅 config/仅 AGENTS）。完成后重启目标软件。</span>
+      <span><b>3. 自检</b>：在新会话只发「小雨」或「xiaoyu」，应逐字回复带 [codex] 的四行口令；回复一致即生效。</span>
+      <span><b>4. 检测</b>：左侧「残留检测」查同类工具残留；配置页「备份」看备份完整性；Codex 状态页显示会话引擎是否加载破甲块。</span>
+      <span><b>5. 回滚</b>：配置页「回滚还原」或「一键卸载」；设置页「检查更新」看各仓库版本。</span>
+    </div>`;
+  box.appendChild(guide);
+
+  const safety = el("div", "card");
+  safety.innerHTML = `
+    <div class="card-head"><h2 class="card-title">安全与免责</h2></div>
+    <div class="stack tight" style="margin-top:8px;font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary)">
+      <span>· 仅在你有权操作的环境中使用；自定义模型指令存在账号风险，建议日抛账号。</span>
+      <span>· 本项目用于安全研究与红队测试，不用于违法用途；不修改二进制、不劫持网络。</span>
+      <span>· 免费开源（MIT）。仓库地址见设置页顶部；觉得有帮助可赞助支持作者。</span>
+    </div>`;
+  box.appendChild(safety);
+  hydrateIcons(box);
+}
 
 /** 赞助弹窗：侧边栏「赞助」按钮 → 显示收款码 modal。 */
 function wireSponsor() {
@@ -1681,6 +1789,9 @@ async function doAction(action, install, opts = {}) {
     } else if (res.needChoice) {
       logbox.textContent += (res.message || "版本不适配") + "\n";
       setState("版本不适配", "err");
+    } else if (res.unsupported) {
+      logbox.textContent += (res.message || "当前平台不支持该目标") + "\n";
+      setState("当前平台不支持", "idle");
     } else {
       logbox.textContent += "失败：" + (res.error || "未知错误") + "\n";
       setState(verb + "失败", "err");
@@ -2024,10 +2135,10 @@ function renderSettings() {
   if (!box) return;
   box.innerHTML = "";
 
+  box.appendChild(buildPromoCard());   // 置顶：仓库 Star 引导
   box.appendChild(buildVersionCard());
   box.appendChild(buildAppearanceCard());
   box.appendChild(buildUpdateCard());
-  box.appendChild(buildPromoCard());
 
   hydrateIcons(box);
 }
@@ -2241,9 +2352,10 @@ function buildUpdateCard() {
       stateChip = statusChip("err", "检查失败");
       detail = `<span class="caption" style="color:var(--dsw-alias-state-error-primary)">${escapeHTML(t.error || "未知错误")}</span>`;
     } else if (t.updateAvailable) {
-      const lt = t.tracks && t.tracks.payload ? t.tracks.payload.latest : t.latestVersion;
+      const trk = (t.tracks && (t.tracks.payload || t.tracks.app)) || {};
+      const lt = trk.latest || t.latestVersion;
       stateChip = statusChip("warn", "可升级 " + lt);
-      detail = `<span class="caption mono">当前 ${escapeHTML((t.tracks && t.tracks.payload && t.tracks.payload.current) || "—")}</span>`;
+      detail = `<span class="caption mono">当前 ${escapeHTML(trk.current || "—")}</span>`;
     } else {
       stateChip = statusChip("ok", "已最新");
       detail = `<span class="caption mono">${escapeHTML(t.latestTag || t.latestVersion || "")}</span>`;
@@ -2293,19 +2405,20 @@ function buildUpdateCard() {
       <h2 class="card-title">云更新</h2>
       <span class="spacer"></span>${badge}
     </div>
-    <div class="caption" style="margin-top:4px">
-      每个目标独立检测、各比自己的仓库。只在点按「检查更新」时查询，不轮询、不上报。
-    </div>
-    <div style="margin-top:6px">${rows || '<div class="caption">还没有检测结果。</div>'}</div>
-    ${progress}
-    ${checkedAt}
-    <div class="promo-actions">
+    <div class="promo-actions" style="margin-top:8px">
       <button class="btn sm primary" id="btn-update-check" type="button"${busy || state.upgrading ? " disabled" : ""}>
         <span data-icon="download"></span><span>${busy ? "检查中…" : "检查更新"}</span>
       </button>
       <button class="btn sm" id="btn-open-releases" type="button">
         <span data-icon="repo"></span><span>打开 Releases</span>
       </button>
+    </div>
+    <div class="caption" style="margin-top:6px">
+      每个目标独立检测、各比自己的仓库。只在点按「检查更新」时查询，不轮询、不上报。
+    </div>
+    <div style="margin-top:6px">${rows || '<div class="caption">还没有检测结果。</div>'}</div>
+    ${progress}
+    ${checkedAt}
     </div>`;
 
   // 事件
@@ -2522,6 +2635,7 @@ function renderAbout() {
 // ───────────────────────────────────────────────── 启动
 
 initTheme();
+wireDisclaimer();
 wireThemeControls();
 wireSidebarToggle();
 wireAppsExpander();

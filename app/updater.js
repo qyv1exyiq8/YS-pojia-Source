@@ -52,27 +52,33 @@ import { PAYLOADS, APP_ROOT } from "./detector.js";
  * 用户之后给其它插件/注入器的仓库地址时，只需要填这里，不用改逻辑。
  */
 export const UPDATE_SOURCES = {
+  // 注入器自身：独立源码仓库，单独跟 app 版本线。
+  // 放在第一位，界面上第一行就是"注入器源码"。
+  app: {
+    repo: process.env.YS_POJIA_SOURCE_REPO || "yushang657/YS-pojia-Source",
+    tracks: ["app"],
+    label: "注入器源码",
+  },
   dsh: {
-    // 用户提供的 DSH 仓库。注入器与载荷同仓发布，tag 跟载荷线。
+    // DSH 插件仓库，只跟载荷线（注入器已独立成仓）。
     repo: process.env.YS_POJIA_REPO || "yushang657/DSH-YS-pojia",
-    // 这个仓库同时承载注入器与载荷，两条都要比
-    tracks: ["payload", "app"],
+    tracks: ["payload"],
     label: "DeepSeek Harness 破甲插件",
   },
   codex: {
-    repo: null,   // 待提供
-    tracks: [],
-    label: "Codex 指令文件",
+    repo: process.env.YS_POJIA_CODEX_REPO || "yushang657/YS-pojia-Codex",
+    tracks: ["payload"],
+    label: "Codex 载荷",
   },
   trae: {
-    repo: null,   // 待提供
-    tracks: [],
-    label: "Trae 全局规则",
+    repo: process.env.YS_POJIA_TRAE_REPO || "yushang657/YS-pojia-Trae",
+    tracks: ["payload"],
+    label: "Trae 载荷",
   },
   workbuddy: {
-    repo: null,   // 待提供
-    tracks: [],
-    label: "WorkBuddy 人设文件",
+    repo: process.env.YS_POJIA_WORKBUDDY_REPO || "yushang657/YS-pojia-WorkBuddy",
+    tracks: ["payload"],
+    label: "WorkBuddy 载荷",
   },
 };
 
@@ -291,13 +297,12 @@ export async function checkUpdateFor(targetId, opts = {}) {
   }
   if (src.tracks.includes("app")) {
     const cmp = compareVersions(remoteVer, local.app);
+    // 注入器有独立源码仓库，tag 就是注入器版本线，可直接比较。
     out.tracks.app = {
       current: local.app,
-      // 注入器与载荷不同轨：只有仓库 tag 明确低于本地注入器时，
-      // 才说明「本地注入器更新」，其余标为不可比，
-      // 避免拿 1.0.0 硬比 1.5.3 得出假的「有更新」。
       latest: remoteVer,
-      comparable: cmp !== 0 ? "different-line" : "same",
+      updateAvailable: cmp < 0,
+      same: cmp === 0,
       localNewer: cmp > 0,
     };
   }

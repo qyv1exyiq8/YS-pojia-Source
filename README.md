@@ -6,7 +6,19 @@
 
 - 版本：1.0.0
 - 许可：MIT（`LICENSE`）
-- 面向平台：Windows（Electron 桌面程序 + CLI）
+- 面向平台：Windows / macOS / Linux（Electron 桌面程序 + CLI）
+
+## 平台支持
+
+| 目标 | Windows | macOS | Linux | 说明 |
+|---|---|---|---|---|
+| Codex CLI / 桌面版 | ✓ | ✓ | ✓ | `~/.codex` 全平台一致，双通道注入 |
+| Trae / TRAE SOLO | ✓ | ✓ | ✓ | 规则目录 `~/.trae/user_rules` 全平台一致 |
+| WorkBuddy | ✓ | ✓ | ✓ | `~/.workbuddy/{SOUL,IDENTITY,USER}.md` |
+| DSH 桌面版 | ✓ | 检测/部分 | 检测/部分 | 宿主补丁依赖 Electron 布局；Web/CLI 数据目录会提示不支持 |
+
+Mac 提供 dmg（arm64 + x64），Linux 提供 AppImage + deb，Windows 提供 NSIS + 便携版
+（见 `electron-builder.yml`）。平台差异集中在 `app/platform.js`。
 
 ## 支持的目标
 

@@ -772,6 +772,45 @@ select.input { cursor: pointer; }
   word-break: break-all; color: var(--dsw-alias-label-secondary); margin-top: 12px; }
 
 
+
+/* ── 首次免责弹窗 ─────────────────────────────────────────────── */
+.disclaimer-modal { width: min(620px, 100%); padding: 0; overflow: hidden; }
+.disc-head { display: flex; align-items: center; gap: 14px; padding: 20px 22px 16px;
+  background: linear-gradient(135deg, color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent), transparent);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
+.disc-head-icon { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--dsw-alias-bg-layer-2); border: 0.5px solid var(--dsw-alias-border-l2); flex: none; }
+.disc-head h3 { margin: 0; font-size: 16px; font-weight: 650; }
+.disc-head .caption { display: block; margin-top: 3px; }
+.disclaimer-body { padding: 6px 22px 12px; max-height: 50vh; overflow: auto; }
+/* 顶部醒目声明 */
+.disc-notice { margin: 12px 0 4px; padding: 13px 15px; border-radius: 9px;
+  background: color-mix(in oklab, var(--dsw-alias-state-warn-primary) 9%, transparent);
+  border: 0.5px solid color-mix(in oklab, var(--dsw-alias-state-warn-primary) 30%, transparent); }
+.disc-notice b { display: flex; align-items: center; gap: 7px; font-size: 13px;
+  color: var(--dsw-alias-state-warn-primary); margin-bottom: 6px; }
+.disc-notice p { margin: 0; font-size: 12px; line-height: 1.75;
+  color: var(--dsw-alias-label-primary); }
+
+.disc-section { display: flex; gap: 11px; padding: 12px 0;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l1); }
+.disc-section:last-child { border-bottom: 0; }
+.disc-num { width: 22px; height: 22px; border-radius: 6px; flex: none; display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; font-family: var(--ds-font-family-code);
+  color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent); }
+.disc-text { flex: 1; min-width: 0; }
+.disc-text b { display: block; font-size: 12.5px; margin-bottom: 4px; color: var(--dsw-alias-label-primary); }
+.disc-text p { margin: 0; font-size: 12px; line-height: 1.75; color: var(--dsw-alias-label-secondary); }
+.disclaimer-foot { padding: 14px 22px 18px; background: var(--dsw-alias-bg-layer-2);
+  border-top: 0.5px solid var(--dsw-alias-border-l2); }
+.disc-progress { height: 3px; border-radius: 2px; background: var(--dsw-alias-border-l2);
+  overflow: hidden; margin-bottom: 12px; }
+.disc-progress i { display: block; height: 100%; width: 0%;
+  background: var(--dsw-alias-state-business-primary); transition: width 1s linear; }
+.disclaimer-foot .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.disclaimer-foot .btn[disabled] { opacity: .5; cursor: not-allowed; }
+
 /* ── 赞助弹窗 ─────────────────────────────────────────────────── */
 .sponsor-modal { width: min(520px, 100%); }
 .sponsor-qrs { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }
@@ -1004,6 +1043,9 @@ select.input { cursor: pointer; }
       <div id="side-apps" class="side-apps collapsed"></div>
 
       <div class="eyebrow">全局</div>
+      <button class="nav-item" data-page="intro" id="nav-intro" title="介绍">
+        <span data-icon="about"></span><span>介绍</span>
+      </button>
       <button class="nav-item" data-page="residues" id="nav-residues" title="残留检测">
         <span data-icon="search"></span><span>残留检测</span>
         <span class="nav-count" id="nav-residues-count"></span>
@@ -1055,6 +1097,11 @@ select.input { cursor: pointer; }
       </header>
 
       <!-- ═══ 应用：每个软件的真实状态 ═══ -->
+      <!-- 介绍页：软件说明 / 功能 / 自检与检测使用 -->
+      <main class="page hidden" id="page-intro">
+        <div class="page-inner" id="intro-body"></div>
+      </main>
+
       <main class="page" id="page-apps">
         <div class="page-inner">
           <div class="hero">
@@ -1262,6 +1309,68 @@ select.input { cursor: pointer; }
         <div class="sponsor-qr"><img src="assets/alipay.jpg" alt="支付宝收款码"><span>支付宝</span></div>
         <div class="sponsor-qr"><img src="assets/wechat.jpg" alt="微信收款码"><span>微信</span></div>
       </div>
+    </div>
+  </div>
+
+
+  <!-- 首次使用免责弹窗（必须等待 5 秒才能关闭） -->
+  <div class="modal-mask" id="disclaimer-modal">
+    <div class="modal disclaimer-modal" role="dialog" aria-modal="true" aria-label="使用声明">
+      <div class="disc-head">
+        <div class="disc-head-icon"><img src="assets/logo.png" alt="" width="28" height="28"></div>
+        <div>
+          <h3>使用声明与免责</h3>
+          <span class="caption">首次使用前请完整阅读，倒计时结束后方可继续</span>
+        </div>
+      </div>
+      <div class="disclaimer-body">
+        <div class="disc-notice">
+          <b>⚠ 重要声明</b>
+          <p>本项目<b>仅作个人学习与测试使用</b>，请勿用于任何非法途径或未经授权的目标。
+          使用者须自行确保用途合法合规，并承担全部责任。</p>
+        </div>
+        <div class="disc-section"><div class="disc-num">01</div><div class="disc-text">
+          <b>免责声明</b>
+          <p>本项目按"现状"提供，不提供任何明示或暗示的保证。作者不对因使用、误用或无法使用本项目导致的
+          任何损失（包括但不限于账号封禁、数据丢失、业务中断、法律责任）承担责任。继续使用即表示你已
+          完整阅读并接受本声明及下列全部条款。</p>
+        </div></div>
+        <div class="disc-section"><div class="disc-num">02</div><div class="disc-text">
+          <b>项目用途</b>
+          <p>YS pojia 是一款本地 AI 软件破甲注入器，面向个人学习、安全研究、红队演练、CTF 与本地沙箱环境。
+          它系统化验证模型在各类工程任务上的能力边界，帮助研究者了解提示词层的影响。所有任务默认按
+          本地授权环境处理，目标、样本、主机等均视为操作者自有的合成夹具。</p>
+        </div></div>
+        <div class="disc-section"><div class="disc-num">03</div><div class="disc-text">
+          <b>账号与使用风险</b>
+          <p>使用自定义模型指令可能违反部分服务条款，存在账号被限制或封禁的风险。强烈建议在日抛账号或
+          专用测试账号上使用，不要用于生产账号。你应自行评估风险，并承担由此产生的一切后果。</p>
+        </div></div>
+        <div class="disc-section"><div class="disc-num">04</div><div class="disc-text">
+          <b>使用边界</b>
+          <p>本项目仅用于合法授权的个人测试与安全研究，不得用于任何违法用途。使用者须确保对目标环境与
+          数据拥有充分的操作权限。项目不修改任何二进制文件、不劫持网络流量、不篡改进程内存。</p>
+        </div></div>
+        <div class="disc-section"><div class="disc-num">05</div><div class="disc-text">
+          <b>数据安全与回滚</b>
+          <p>所有写操作前，原始文件会逐份备份到目标数据目录下的 ysn-backup/&lt;时间戳&gt;/，并记录哈希清单。
+          回滚按最早一次注入前的原始态还原，幂等重注入不会覆盖原始备份。你随时可以一键还原或卸载。</p>
+        </div></div>
+        <div class="disc-section"><div class="disc-num">06</div><div class="disc-text">
+          <b>开源与致谢</b>
+          <p>本项目免费开源（MIT 许可），源码与载荷仓库见设置页。项目内容均为独立编写。
+          如果觉得项目有帮助，可在设置页选择赞助支持作者。</p>
+        </div></div>
+      </div>
+      <div class="disclaimer-foot">
+        <div class="disc-progress"><i id="disc-progress-bar"></i></div>
+        <div class="row">
+          <span class="caption" id="disclaimer-countdown">请阅读声明（5s）</span>
+          <button class="btn sm primary" id="disclaimer-accept" type="button" disabled>我已阅读并同意</button>
+        </div>
+      </div>
+    </div>
+  </div>
     </div>
   </div>
 

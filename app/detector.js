@@ -17,30 +17,26 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
+import {
+  IS_WIN, IS_MAC, IS_LINUX, HOME, HAS_REGISTRY,
+  codexHome, dshHome, traeHome, workbuddyHome,
+  workbuddyInstallRoots, traeInstallRoots, dshInstallRoots,
+  codexCliRoots, codexDesktopExe, codexVersionCmd,
+  isDir, isFile, existing, uniq, APPDATA, LOCALAPPDATA, platformLabel,
+} from "./platform.js";
 
-const HOME = os.homedir();
 const APP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAYLOADS = path.join(APP_ROOT, "payloads");
 const BACKUP_TAG = "ysn-backup";
 
-// WorkBuddy 常见安装根（与 injector 一致，用于真实探测 tpl）
-const WB_COMMON_ROOTS_DETECT = [
-  "D:\\workai\\WorkBuddy", "D:\\work\\WorkBuddyAI",
-  "C:\\WorkBuddy", "C:\\Program Files\\WorkBuddy",
-  "C:\\Program Files\\WorkBuddyAI",
-  path.join(HOME, "AppData", "Local", "Programs", "WorkBuddy"),
-];
+// WorkBuddy 常见安装根（由 platform.js 按平台提供）
+const WB_COMMON_ROOTS_DETECT = workbuddyInstallRoots();
 
 export { APP_ROOT, PAYLOADS, BACKUP_TAG };
 
 // ───────────────────────────────────────────────────────────── 基础工具
+// isDir / isFile 由 platform.js 统一提供（跨平台）
 
-function isDir(p) {
-  try { return Boolean(p) && fs.statSync(p).isDirectory(); } catch { return false; }
-}
-function isFile(p) {
-  try { return Boolean(p) && fs.statSync(p).isFile(); } catch { return false; }
-}
 function readJson(fp) {
   try { return JSON.parse(fs.readFileSync(fp, "utf8")); } catch { return null; }
 }
@@ -59,6 +55,8 @@ function listBackups(baseDir) {
 let registryCache = null;
 function registryInstalls() {
   if (registryCache) return registryCache;
+  // 注册表仅 Windows 有；Mac/Linux 直接返回空，避免调用 powershell.exe
+  if (!HAS_REGISTRY) { registryCache = []; return registryCache; }
   const keys = [
     "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
     "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*",
@@ -167,12 +165,10 @@ function detectDsh() {
   for (const r of registryFind(/deepseek\s*harness|dsh\s*desktop|dsh\s*next|deepseek\s*bot/i)) {
     if (looksLikeInstall(r.location)) dirs.add(r.location);
   }
-  const scanRoots = [
-    path.join(process.env.LOCALAPPDATA || "", "Programs"),
-    "C:\\Program Files", "C:\\Program Files (x86)",
-    "D:\\", "E:\\", homeDriveRoot(),
+  const scanRoots = uniq([
+    ...dshInstallRoots(),
     HOME,
-  ].filter(Boolean);
+  ]).filter(Boolean);
   for (const root of scanRoots) {
     if (!isDir(root)) continue;
     let entries;
@@ -190,7 +186,7 @@ function detectDsh() {
     const st = dshInjectedState(dir);
     return {
       path: dir, version, versionVia: via, kind: "desktop",
-      dataDir: isDir(path.join(HOME, ".dsh")) ? path.join(HOME, ".dsh") : path.join(HOME, ".dsh-community"),
+      dataDir: isDir(dshHome()) ? dshHome() : path.join(HOME, ".dsh-community"),
       injected: st.injected, sealedAsar: st.sealedAsar, unpacked: st.unpacked,
       detail: st.detail || (st.sealedAsar ? "宿主封闭在 app.asar，注入时将自动解包" : st.unpacked ? "宿主已解包，可直接打补丁" : ""),
       backupCount: listBackups(st.pluginDirs[0] ? path.dirname(st.pluginDirs[0]) : dir).length +
@@ -198,7 +194,7 @@ function detectDsh() {
     };
   });
   // Web / CLI 版（npm 装的 dsh）
-  const webHome = [path.join(HOME, ".dsh"), path.join(HOME, ".dsh-community")].find((h) => isDir(h));
+  const webHome = [dshHome(), path.join(HOME, ".dsh-community")].find((h) => isDir(h));
   if (webHome && installs.length === 0) {
     installs.push({
       path: webHome, version: "", versionVia: "", kind: "web", dataDir: webHome,
@@ -217,32 +213,19 @@ function homeDriveRoot() {
 
 function probeCodexCli() {
   const roots = [];
-  // 桌面版（AppX）：内嵌 codex.exe 在 %LOCALAPPDATA%\OpenAI\Codex\bin\<hash>\。
-  // 实测（0.171.0-alpha.13.2）：桌面版以 app-server 模式跑内嵌 CLI，
-  // 读同一个 ~/.codex —— 注入对桌面版同样生效（会话 rollout 的
-  // <INSTRUCTIONS> 段已证实包含破甲块）。
-  const localBin = path.join(HOME, "AppData", "Local", "OpenAI", "Codex", "bin");
-  try {
-    for (const d of fs.readdirSync(localBin)) {
-      const exe = path.join(localBin, d, "codex.exe");
-      if (isFile(exe)) { roots.push({ root: path.dirname(exe), kind: "desktop-appx", exe }); break; }
-    }
-  } catch { /* 未装桌面版 */ }
-  const npmRoot = path.join(process.env.APPDATA || path.join(HOME, "AppData", "Roaming"), "npm", "node_modules", "@openai", "codex");
-  if (isDir(npmRoot)) roots.push({ root: npmRoot, kind: "npm" });
-  for (const p of [
-    path.join(HOME, "AppData", "Local", "Programs", "codex"),
-    path.join(HOME, "AppData", "Local", "Programs", "Codex"),
-    "C:\\\\Program Files\\\\Codex",
-  ]) {
-    if (isDir(p)) roots.push({ root: p, kind: "standalone" });
+  // 桌面版：Windows AppX 内嵌 codex.exe；macOS 有 Codex.app；Linux 无桌面版
+  const desktopExe = codexDesktopExe();
+  if (desktopExe) roots.push({ root: path.dirname(desktopExe), kind: "desktop", exe: desktopExe });
+  // npm 全局安装（跨平台：npm prefix 决定位置）
+  for (const npmRoot of codexCliRoots()) {
+    if (isDir(npmRoot)) roots.push({ root: npmRoot, kind: "npm" });
   }
   if (roots.length === 0) return null;
   let version = "";
   try {
-    // win32：codex 是 npm 垫片（codex.cmd），须经 shell；参数固定无注入风险
-    const cmd = process.platform === "win32" ? "codex --version" : "codex";
-    const out = execFileSync(cmd, { timeout: 3000, encoding: "utf8", shell: process.platform === "win32" });
+    // Unix 直接执行；Windows 的 .cmd 垫片需经 shell（platform 抽象）
+    const q = codexVersionCmd();
+    const out = execFileSync(q.cmd, q.args, { timeout: 3000, encoding: "utf8", ...q.opts });
     const mv = String(out).match(/(\d+\.\d+\.\d+)/);
     if (mv) version = mv[1];
   } catch { /* CLI 不在 PATH 或超时 */ }
@@ -252,7 +235,7 @@ function probeCodexCli() {
 function codexDirs() {
   const out = new Set();
   const push = (p) => { if (isFile(path.join(p, "config.toml"))) out.add(p); };
-  push(path.join(HOME, ".codex"));
+  push(codexHome());                       // $HOME/.codex 或 CODEX_HOME（全平台一致）
   const ch = process.env.CODEX_HOME;
   if (ch) push(ch);
   return [...out];
@@ -322,11 +305,11 @@ function traeDataDirOf(installDir) {
 
 function detectTrae() {
   const dirs = new Set();
-  const scanRoots = [
+  const scanRoots = uniq([
     ...registryFind(/trae/i).map((r) => r.location.replace(/\\$/, "")),
-    "D:\\", "C:\\", homeDriveRoot(),
-    path.join(process.env.LOCALAPPDATA || "", "Programs"),
-  ].filter(Boolean);
+    ...traeInstallRoots(),
+    HOME,
+  ]).filter(Boolean);
   for (const root of scanRoots) {
     if (!isDir(root)) continue;
     let entries;
@@ -335,8 +318,9 @@ function detectTrae() {
       if (!e.isDirectory()) continue;
       if (TRAE_VARIANT_RE.test(e.name)) {
         const full = path.join(root, e.name);
+        // 安装包判定：Win 的 resources/app + exe；Mac 的 .app 目录；Linux 的 share 目录
         if (isDir(path.join(full, "resources", "app")) || isFile(path.join(full, "Trae.exe")) ||
-            isFile(path.join(full, "TRAE SOLO CN.exe"))) {
+            isFile(path.join(full, "TRAE SOLO CN.exe")) || isDir(path.join(full, "Contents"))) {
           dirs.add(full);
         }
       }
@@ -433,10 +417,10 @@ function detectWorkBuddy() {
       if (m && isDir(m)) seen.add(m);
     }
   }
-  for (const probe of ["D:\\workai\\WorkBuddy", "D:\\work\\WorkBuddyAI"]) {
+  for (const probe of workbuddyInstallRoots()) {
     if (isDir(probe)) seen.add(probe);
   }
-  const dataDir = path.join(HOME, ".workbuddy");
+  const dataDir = workbuddyHome();
   const hasData = isDir(dataDir);
   // 真实探测：tpl 层 canary（软件内是否真加载）+ SOUL.md 标记（身份层）
   const tplState = workbuddyTplInjected();

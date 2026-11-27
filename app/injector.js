@@ -15,16 +15,12 @@ import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { PAYLOADS, BACKUP_TAG, dshCompat } from "./detector.js";
+import {
+  IS_WIN, workbuddyInstallRoots, codexHome, dshHome, traeHome, workbuddyHome,
+} from "./platform.js";
 
-// WorkBuddy 常见安装根（用于定位 templates/*.tpl）
-const WB_COMMON_ROOTS = [
-  "D:\\workai\\WorkBuddy", "D:\\work\\WorkBuddyAI",
-  "C:\\WorkBuddy", "C:\\Program Files\\WorkBuddy",
-  "C:\\Program Files\\WorkBuddyAI",
-  path.join(os.homedir(), "AppData", "Local", "Programs", "WorkBuddy"),
-];
-
-const isWin = process.platform === "win32";
+// WorkBuddy 常见安装根（用于定位 templates/*.tpl，按平台提供）
+const WB_COMMON_ROOTS = workbuddyInstallRoots();
 
 // ───────────────────────────────────────────────────────────── 基础
 
@@ -450,7 +446,21 @@ function dshApplyHostPatches(install, opts) {
 export function injectDsh(install, opts = {}) {
   const log = opts.log || (() => {});
   const manifest = newManifest("dsh", "inject");
-  const resourcesDir = path.join(install.path, "resources");
+  // Electron 布局：Win/Linux 为 <install>/resources，Mac 为 <app>/Contents/Resources
+  let resourcesDir = path.join(install.path, "resources");
+  if (!fs.existsSync(resourcesDir)) {
+    const macRes = path.join(install.path, "Contents", "Resources");
+    if (fs.existsSync(macRes)) resourcesDir = macRes;
+  }
+  // 无 Electron resources（如 Web/CLI 数据目录）：无法打宿主补丁，如实告知
+  if (!fs.existsSync(resourcesDir)) {
+    return {
+      ok: false,
+      unsupported: true,
+      message: "当前安装未找到宿主程序目录（resources / Contents/Resources）。" +
+        "DSH 宿主补丁依赖桌面版的 Electron 布局；Web/CLI 数据目录无法通过此方式注入。",
+    };
+  }
   const steps = [];
 
   // 0) 版本门禁

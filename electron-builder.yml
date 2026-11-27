@@ -1,0 +1,78 @@
+# electron-builder 三平台打包配置
+# 用法：
+#   npx electron-builder --win      # Windows: NSIS 安装包 + 便携 exe
+#   npx electron-builder --mac      # macOS: dmg (arm64 + x64)
+#   npx electron-builder --linux    # Linux: AppImage + deb
+#   npx electron-builder -mwl       # 一次打三平台（需在对应平台或有交叉签名环境）
+
+appId: com.yspojia.injector
+productName: YS pojia
+copyright: Copyright © 2026 YS-pojia
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - "app/**/*"
+  - "payloads/**/*"
+  - "package.json"
+  - "!**/node_modules/*/{CHANGELOG.md,README.md,README.en.md,readme.md}"
+  - "!**/verify-fixture/**"
+
+# ── Windows ───────────────────────────────────────────────────────
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: build/icon.ico
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+# ── macOS ─────────────────────────────────────────────────────────
+mac:
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+  gatekeeperAssess: false
+
+dmg:
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications
+
+# ── Linux ─────────────────────────────────────────────────────────
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+  category: Development
+  icon: build/icons
+
+appImage:
+  artifactName: "${productName}-${version}-linux-${arch}.AppImage"
+
+deb:
+  artifactName: "${productName}_${version}_${arch}.deb"
+  depends:
+    - libgtk-3-0
+    - libnss3
+  description: "YS pojia —— AI 软件破甲注入器"
+
+# 通用产物命名
+artifactName: "${productName}-${version}-${os}-${arch}.${ext}"
