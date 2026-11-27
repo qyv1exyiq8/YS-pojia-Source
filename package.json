@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "ys-pojia",
   "productName": "YS pojia",
   "version": "1.0.0",
@@ -6,6 +6,10 @@
   "main": "app/main.js",
   "type": "module",
   "private": true,
-  "author": "YS",
-  "license": "MIT"
+  "author": {
+    "name": "YS",
+    "email": "ys@localhost"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/yushang657/YS-pojia-Source"
 }
