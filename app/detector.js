@@ -158,26 +158,51 @@ function dshInjectedState(installDir) {
 
 function detectDsh() {
   const dirs = new Set();
-  const nameRes = /^(DeepSeek Harness|DSH Desktop|DSH NEXT|DeepSeek Bot|DS-YS|DeepSeek YS|dsh)$/i;
+  // 名称匹配放宽：允许无空格变体（DeepSeekHarness / dsh-desktop）、
+  // 常见缩写（dsh / dshx / dshnext）与中文名。只做「候选名」过滤，
+  // 最终判定一律交给 looksLikeInstall 的结构判定。
+  const nameRes = /(deepseek|\bdsh\b|^dsh|dsh[-_. ]?(desktop|next|harness|bot)|ds[-_.]?ys)/i;
   const looksLikeInstall = (dir) =>
-    isFile(path.join(dir, "resources", "app.asar")) || isDir(path.join(dir, "resources", "app"));
-  // 注册表命中的 InstallLocation 本身就是安装目录（NSIS/商店布局）
-  for (const r of registryFind(/deepseek\s*harness|dsh\s*desktop|dsh\s*next|deepseek\s*bot/i)) {
+    isFile(path.join(dir, "resources", "app.asar"))
+    || isDir(path.join(dir, "resources", "app"))
+    || isFile(path.join(dir, "resources", "app.asar.unpacked", "app", "package.json"))
+    // macOS .app 布局：目录名以 .app 结尾且内部有 Contents/Resources
+    || (dir.toLowerCase().endsWith(".app") && isDir(path.join(dir, "Contents", "Resources")));
+
+  // 注册表：DisplayName 匹配放宽（deepseek.harness / DSH Harness 等变体）
+  for (const r of registryFind(/deepseek|dsh|ds-ys/i)) {
     if (looksLikeInstall(r.location)) dirs.add(r.location);
   }
+
   const scanRoots = uniq([
     ...dshInstallRoots(),
     HOME,
   ]).filter(Boolean);
+
+  // 两层深扫：roots → * → *。
+  // 误报防线：Electron 应用全都带 resources/app.asar（Trae/VGN 等），
+  // 结构判定不能单独作为命中条件 —— 一级必须「名称候选 + 结构」双命中；
+  // 下钻只发生在名称像宿主但结构未命中的目录（如 D:\Soft\DeepSeek Harness\app）。
+  const MAX_PER_LEVEL = 200;
   for (const root of scanRoots) {
     if (!isDir(root)) continue;
-    let entries;
-    try { entries = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
-    for (const e of entries) {
-      if (!e.isDirectory()) continue;
-      if (nameRes.test(e.name)) {
-        const full = path.join(root, e.name);
-        if (looksLikeInstall(full)) dirs.add(full);
+    let l1;
+    try { l1 = fs.readdirSync(root, { withFileTypes: true }); } catch { continue; }
+    l1 = l1.filter((e) => e.isDirectory()).slice(0, MAX_PER_LEVEL);
+    for (const e1 of l1) {
+      const full1 = path.join(root, e1.name);
+      const nameHit1 = nameRes.test(e1.name);
+      if (nameHit1 && looksLikeInstall(full1)) { dirs.add(full1); continue; }
+      // 名称像宿主但结构未命中 → 下钻一层（找 resources 布局或 app 子目录）
+      if (!nameHit1) continue;
+      let l2;
+      try { l2 = fs.readdirSync(full1, { withFileTypes: true }); } catch { continue; }
+      l2 = l2.filter((e) => e.isDirectory()).slice(0, MAX_PER_LEVEL);
+      for (const e2 of l2) {
+        const full2 = path.join(full1, e2.name);
+        if (looksLikeInstall(full2) && (nameRes.test(e2.name) || e2.name.toLowerCase() === "app")) {
+          dirs.add(full2);
+        }
       }
     }
   }
@@ -193,6 +218,18 @@ function detectDsh() {
         listBackups(path.join(dir, "resources")).length,
     };
   });
+  // 手动登记目录：用户在 UI 兜底选择的路径，永久并入探测结果
+  try {
+    const manual = readManualInstalls();
+    for (const m of manual) {
+      const chk = dshValidateDir(m.path);
+      if (chk.ok) {
+        if (dirs.has(m.path)) continue;
+        dirs.add(m.path);
+      }
+    }
+  } catch { /* 登记文件缺失或损坏就忽略 */ }
+
   // Web / CLI 版（npm 装的 dsh）
   const webHome = [dshHome(), path.join(HOME, ".dsh-community")].find((h) => isDir(h));
   if (webHome && installs.length === 0) {
@@ -519,4 +556,112 @@ export function dshCompat(install) {
   });
   if (sameMinor) return { ok: true, level: "minor", host, targets: TARGETS };
   return { ok: false, level: "unknown", host, targets: TARGETS };
+}
+
+/* ═══ 手动兜底：用户自选 DSH 宿主目录 ═══
+ *
+ * 自动探测覆盖不到的布局（自定义安装路径、便携版、改名目录）由用户在 UI
+ * 里手动指定。登记持久化到 <dataDir>/user-installs.json，之后每次探测
+ * 自动并入结果。
+ */
+
+function manualInstallsPath() {
+  const home = dshHome() || path.join(HOME, ".dsh-community");
+  return path.join(home, "user-installs.json");
+}
+
+function readManualInstalls() {
+  try {
+    const j = readJson(manualInstallsPath());
+    return Array.isArray(j && j.dsh) ? j.dsh.filter((x) => x && typeof x.path === "string") : [];
+  } catch { return []; }
+}
+
+function writeManualInstalls(list) {
+  const fp = manualInstallsPath();
+  try {
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    const prev = readJson(fp) || {};
+    prev.dsh = list;
+    fs.writeFileSync(fp, JSON.stringify(prev, null, 2), "utf8");
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+}
+
+/**
+ * 校验一个目录是否是可注入的 DSH 宿主根。
+ * 接受三种布局，并支持「选浅了一层」的自动下钻修正：
+ *   1. <root>/resources/app.asar          （NSIS / 桌面标准布局）
+ *   2. <root>/resources/app/              （已解包布局）
+ *   3. <root>/Contents/Resources/...      （macOS .app 内层）
+ * 返回 { ok, kind, layout, detail, fixPath }。
+ * fixPath：当用户选的是安装根的上一层（比如选了 D:\Software 而真正的是
+ * D:\Software\DeepSeek Harness）时，自动下钻最多三层给出建议路径。
+ */
+export function dshValidateDir(inputPath) {
+  const p = String(inputPath || "").trim().replace(/^["']|["']$/g, "");
+  if (!p) return { ok: false, reason: "路径为空" };
+  if (!isDir(p)) return { ok: false, reason: "目录不存在", path: p };
+
+  const direct = (() => {
+    if (isFile(path.join(p, "resources", "app.asar"))) return { kind: "desktop", layout: "resources/app.asar" };
+    if (isDir(path.join(p, "resources", "app"))) return { kind: "desktop", layout: "resources/app" };
+    if (p.toLowerCase().endsWith(".app") && isDir(path.join(p, "Contents", "Resources"))) {
+      return { kind: "desktop", layout: "Contents/Resources" };
+    }
+    return null;
+  })();
+  if (direct) {
+    return { ok: true, kind: direct.kind, layout: direct.layout, path: p,
+             detail: `识别为桌面宿主（${direct.layout}）` };
+  }
+
+  // 自动下钻：只认名称像宿主（deepseek/dsh）或名为 app 的子目录，
+  // 避免把同机器上其它 Electron 应用（Trae/VGN 等）误认成 DSH。
+  const drillRes = /(deepseek|dsh|^app$)/i;
+  let level = [p];
+  for (let depth = 0; depth < 3 && level.length; depth++) {
+    const next = [];
+    for (const dir of level) {
+      let entries;
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+      const dirs = entries.filter((e) => e.isDirectory()).map((e) => e.name)
+        .filter((n) => drillRes.test(n));
+      for (const name of dirs) {
+        const full = path.join(dir, name);
+        if (isFile(path.join(full, "resources", "app.asar")) || isDir(path.join(full, "resources", "app"))) {
+          return { ok: true, kind: "desktop", layout: "resources（子目录命中）",
+                   path: full, fixPath: full,
+                   detail: `自动下钻到 ${full}` };
+        }
+        next.push(full);
+      }
+    }
+    level = next.slice(0, 60);
+  }
+  return { ok: false, reason: "该目录下没找到 DSH 宿主结构（需要 resources/app.asar 或 resources/app）",
+           path: p };
+}
+
+/** 手动登记：校验 → 去重 → 持久化 → 返回最新探测结果。 */
+export function dshAddManualInstall(inputPath) {
+  const chk = dshValidateDir(inputPath);
+  if (!chk.ok) return { ok: false, ...chk };
+  const list = readManualInstalls();
+  const norm = (x) => path.resolve(String(x)).toLowerCase();
+  if (!list.some((x) => norm(x.path) === norm(chk.path))) {
+    list.push({ path: chk.path, addedAt: new Date().toISOString(), layout: chk.layout });
+  }
+  const w = writeManualInstalls(list);
+  if (!w.ok) return { ok: false, reason: "登记写入失败: " + w.error };
+  return { ok: true, path: chk.path, layout: chk.layout, detail: chk.detail };
+}
+
+export function dshRemoveManualInstall(inputPath) {
+  const norm = (x) => path.resolve(String(x)).toLowerCase();
+  const list = readManualInstalls().filter((x) => norm(x.path) !== norm(inputPath));
+  const w = writeManualInstalls(list);
+  return { ok: w.ok, error: w.error };
 }

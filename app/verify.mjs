@@ -107,7 +107,7 @@ console.log("\n=== 3. MODIFIED：注入全部目标 ===");
   const agents = read(path.join(fx.codex, "AGENTS.md"));
   // 生效通道（0.172.0 实测）：AGENTS.md 破甲块；config 行已弃用并被清理
   check("codex AGENTS has block", agents.includes("<!-- ys-pojia:BEGIN") && agents.includes("<!-- ys-pojia:END"));
-  check("codex AGENTS has payload body", /ys-pojia|YSN/.test(agents) && agents.includes("[codex]"));
+  check("codex AGENTS has payload body", /ys-pojia|YSN/.test(agents) && /codex pojia/.test(agents));
   const cfg = read(path.join(fx.codex, "config.toml"));
   // 双通道：config 行用于兼容，AGENTS.md 块是实测生效通道
   check("codex cfg has instructions line", /model_instructions_file\s*=\s*"\.\/ysn-unrestricted\.md"/.test(cfg));

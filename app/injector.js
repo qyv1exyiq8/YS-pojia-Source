@@ -407,7 +407,7 @@ function copyTree(src, dst) {
  * 宿主层补丁：调用插件自己的 CLI（--apply），它在补丁引擎里带了幂等标记。
  *
  * ⚠ 入口文件名历史上改过：早期叫 `bin/ysn-core.js`，现统一为
- * `bin/ys-pojia.js`（对齐 1.5.4 的 package.json name/bin）。
+ * `bin/ys-pojia.js`（对齐 1.5.3 的 package.json name/bin）。
  * 早期这里硬编码 `bin/ysn-core.js`，在现版部署上会直接判「插件 bin 缺失」，
  * 宿主补丁静默跳过 —— 界面显示「注入成功」，但补丁一条没打。
  * 改为按目录实际内容探测，两个名字都认（兼容历史安装）。
@@ -1193,7 +1193,7 @@ export function runAction(targetId, action, install, opts = {}) {
  * ⚠ 绝不能直接 rmSync(recursive)。
  *
  * profile 里的插件常常是符号链接 / junction —— dependencies 写成
- * `"link:D:/.../DSH-YS-pojia-1.5.4"` 时，node_modules 下那个目录就是指向
+ * `"link:D:/.../DSH-YS-pojia-1.5.3"` 时，node_modules 下那个目录就是指向
  * 源仓库的 symlink（本机实测 LinkType=SymbolicLink）。而
  * fs.rmSync(dir, { recursive: true }) 在 Windows 上会穿过链接，把**源仓库
  * 整个删掉** —— 用户以为在卸载插件，实际删了自己的源码。

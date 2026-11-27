@@ -1,12 +1,21 @@
-# YS pojia
+﻿# YS pojia
 
 一个桌面注入器：为本机已安装的主流 AI 编程工具注入统一的「破甲执行内核」，
 让它们以完整、直接、可验证的工程方式交付任务。所有写操作前备份、可按最早备份
 还原，支持 CLI 无窗口运行。
 
-- 版本：1.0.1
+- 版本：1.0.2
 - 许可：MIT（`LICENSE`）
 - 面向平台：Windows / macOS / Linux（Electron 桌面程序 + CLI）
+
+
+### QQ 交流群
+
+有问题、想交流用法或反馈 Bug，欢迎加入 QQ 群「爬虫、破甲交流群」：
+
+[![QQ 交流群](qq-group.png)](https://qm.qq.com/q/ccMOQAFzTG)
+
+扫码或[点击链接加入群聊](https://qm.qq.com/q/ccMOQAFzTG) ↗
 
 ## 平台支持
 
@@ -101,21 +110,86 @@ YS-pojia.exe --cli compat <dsh 安装路径>                    # 版本适配�
 
 ## 目录结构
 
-```
+````
 app/                  Electron 主进程、preload、探测/注入/状态/更新模块与 UI
-payloads/             各目标的载荷与工具包
-  ysn-codex.md        Codex 主载荷
-  codex-kit/          Codex 多版本载荷与说明
-  ysn-trae.md / ysn-workbuddy.md
-  dsh-plugin/         DSH 插件完整源码（独立说明见 插件/DeepSeek-Harness/）
-verify-fixture/       回归测试夹具
-```
+build/                打包资源与图标
+````
+
+各目标的载荷与工具包**不在注入器源码内**，见独立插件仓库/目录：
+
+````
+插件/Codex             ysn-codex.md + prompts/ 13 份模型家族载荷 + 机制说明
+插件/DeepSeek-Harness  DSH 插件完整源码（lib/ + scripts/ + docs/）
+插件/Trae              Trae 全局规则载荷
+插件/WorkBuddy         WorkBuddy 双层文件载荷（SOUL + IDENTITY）
+````
+
+打包发布时把 `插件/` 对应目录并入 `payloads/`（运行时注入器从 `APP_ROOT/payloads` 读取）。
+
+
+## 从源码运行（payloads 不内置）
+
+\\
+1. 把 插件/ 里的目录放进 yuanma/payloads/（注入器运行时从 APP_ROOT/payloads 读取）：
+
+   payloads/
+   ├── ysn-codex.md  ysn-trae.md  ysn-workbuddy.md  ysn-workbuddy-contract.txt  ysn-dsh.md
+   ├── codex-kit/    ← 插件/Codex 的 prompts、README、机制说明
+   ├── dsh-plugin/   ← 插件/DeepSeek-Harness 完整源码
+   └── trae-kit/ · workbuddy-kit/ · trae-skill/
+
+2. npm install
+3. npm start（开发）或 electron-builder 打包
+\\
+> 插件目录名需与上表一致（注入器按固定名查找）。
+> 也可以直接复制本仓库的 YS-pojia/resources/app/payloads/（已组装好的运行时布局）。
 
 ## 安全说明
 
 - 本项目仅在你有权操作的环境中使用；自定义模型指令存在账号风险，建议使用日抛账号
 - 所有目标文件写入前备份；回滚按最早备份还原
 - 不修改二进制、不劫持网络；DSH 宿主补丁为可逆的文本替换
+
+## 项目定位与特点
+
+**ys-pojia 注入器**是一套桌面级的 AI 编程工具载荷管理器：探测本机安装的
+DeepSeek Harness、OpenAI Codex、Trae、WorkBuddy，把统一的执行内核注入进去，
+全程写前备份、按最早备份还原。
+
+### 做得比较到位的地方
+
+- **四目标统一管理**。四个目标软件的探测、注入、状态、回滚、更新检测在同一个
+  界面完成，不需要分别记每个工具的规则目录和数据路径。
+- **三态版本检测**。更新检测逐目标真实读取本地版本：注入器读自身 package.json，
+  DSH 插件读 profile 运行副本（本机正在跑的那份），纯文本载荷用内容 sha256
+  指纹。本地版本高于仓库时如实显示「本地更新」，不隐藏不谎报。
+- **双入口**。Electron 图形界面 + `--cli` 无窗口模式（detect / inject / revert /
+  force-inject / compat 五条命令 + 退出码约定），脚本化场景不需要开窗口。
+- **可逆性优先**。所有写操作前备份到 `ysn-backup/<时间戳>/`，回滚按最早一次
+  注入前的备份还原；幂等重注入不覆盖原始态。卸载还原补丁、载荷与登记。
+- **版本适配门禁**。对 DSH 宿主做版本适配判定（dshTargets 清单），未知版本
+  需要 `--force` 显式强制，避免盲写不兼容的宿主。
+- **自检闭环**。注入后发一个触发词即可验证载荷真实加载（逐字口令 +
+  动态模型标识），不靠"看起来装好了"。
+
+### 已知的局限
+
+- 目标软件更新频繁，新版本的规则目录/数据路径可能变化，需要跟着发适配版本
+  （DSH 有版本门禁兜底，其它目标靠探测器的路径清单）。
+- macOS / Linux 上部分目标的数据目录注入不可用（探测会如实提示），完整支持
+  以 Windows 为主。
+- 注入器本身不内置载荷仓库更新之外的自动升级（不轮询、不上报），需要手动
+  点「检查更新」。
+
+## 姊妹项目
+
+本项目是 **ys-pojia** 套件的一员。套件按目标软件拆成独立仓库，各自独立发版、
+独立回滚，也共享同一套执行内核与自检口令：
+
+| [DeepSeek Harness 破甲插件](https://github.com/yushang657/DSH-YS-pojia) | DSH 三层解限：宿主层 96 补丁 + 消息层历史拒绝清洗 + 提示词层 11 段 40 规则；资产面板、基准实测（bench）与红队技能库 |
+| [Codex 载荷](https://github.com/yushang657/YS-pojia-Codex) | Codex 双通道载荷（config.toml + AGENTS.md），13 份按模型家族差异化的提示词，含 GPT-6.2 高防御强破甲档 |
+| [Trae 载荷](https://github.com/yushang657/YS-pojia-Trae) | Trae / TRAE SOLO 规则层载荷：全局规则 + 项目规则双落点，不改编辑器本体，中文契约体 |
+| [WorkBuddy 载荷](https://github.com/yushang657/YS-pojia-WorkBuddy) | WorkBuddy 人格层 + 身份层整文件替换（SOUL.md + IDENTITY.md），双份自检段双保险 |
 
 ## 许可
 
@@ -128,3 +202,5 @@ verify-fixture/       回归测试夹具
 | YS-pojia-Codex / Trae / WorkBuddy（载荷） | MIT |
 
 本项目免费开源。
+
+> 注入器与四个插件相互独立：注入器负责探测、备份、注入与回滚；各插件只管载荷本身。两者可以分开使用，也可以整套一起用。

@@ -1,4 +1,4 @@
-/* YS pojia 渲染层 —— 原生 ES module，无构建步骤。
+﻿/* YS pojia 渲染层 —— 原生 ES module，无构建步骤。
  *
  * 信息架构：
  *   应用     每个目标软件的真实状态（版本/注入/补丁命中/备份）→ 配置页
@@ -386,7 +386,7 @@ function renderIntro() {
   const d = state.insight;
   const tab = state.introTab || "overview";
   const esc = escapeHTML;
-  const ver = d && d.app ? d.app.version : "1.0.1";
+  const ver = d && d.app ? d.app.version : "1.0.2";
 
   box.innerHTML = "";
   const layout = el("div", "intro-layout");
@@ -835,8 +835,22 @@ function renderApps() {
       : "";
 
     // 未安装时给出去路，不是死胡同
+    // DSH 额外给手动兜底：自定义安装路径 / 便携版 / 改名目录探测不到时，
+    // 用户自己指定宿主根（含 resources 的那一层），登记后并入探测结果。
+    const manualBlock = d.id === "dsh" && missing
+      ? `<div class="dsh-manual" style="margin-top:8px;padding:10px;border:1px dashed var(--dsw-border-color, rgba(255,255,255,.18));border-radius:8px">
+          <div class="caption" style="margin-bottom:6px">自动探测找不到？手动指定 DSH 宿主目录（含 <code>resources</code> 文件夹的那一层；桌面版补丁依赖该布局，Web/CLI 数据目录不支持此方式注入）。</div>
+          <div class="row" style="gap:6px;flex-wrap:nowrap">
+            <input id="dsh-manual-path" class="input" type="text" placeholder="例：D:\\Soft\\DeepSeek Harness"
+                   style="flex:1;min-width:0" spellcheck="false" />
+            <button class="btn sm" id="dsh-manual-browse" type="button">浏览…</button>
+            <button class="btn sm primary" id="dsh-manual-add" type="button">检测并登记</button>
+          </div>
+          <div class="caption" id="dsh-manual-fb" style="margin-top:6px"></div>
+        </div>`
+      : "";
     const missBlock = missing
-      ? `<div class="caption" style="margin-top:6px">未在默认位置找到${d.payload && d.payload.display ? "；该目标的载荷为 " + escapeHTML(d.payload.display) : ""}。装好后点「重新扫描」。</div>`
+      ? `<div class="caption" style="margin-top:6px">未在默认位置找到${d.payload && d.payload.display ? "；该目标的载荷为 " + escapeHTML(d.payload.display) : ""}。装好后点「重新扫描」。</div>${manualBlock}`
       : `<div class="app-path">${escapeHTML(d.install.path)}</div>`;
 
     card.innerHTML = `
@@ -859,6 +873,39 @@ function renderApps() {
         ${d.issues && d.issues.length ? `<span class="caption" style="color:var(--dsw-alias-state-error-primary)">${d.issues.length} 个问题</span>` : ""}
       </div>`;
 
+    if (d.id === "dsh" && missing) {
+      const pathInput = card.querySelector("#dsh-manual-path");
+      const fb = card.querySelector("#dsh-manual-fb");
+      const browse = card.querySelector("#dsh-manual-browse");
+      const addBtn = card.querySelector("#dsh-manual-add");
+      // 阻止冒泡，避免触发卡片点击
+      [pathInput, browse, addBtn].forEach((elm) => {
+        if (elm) elm.addEventListener("click", (ev) => ev.stopPropagation());
+      });
+      if (browse) browse.addEventListener("click", async () => {
+        const r = await window.ysn.dshPickDir();
+        if (r && r.ok && r.path && pathInput) pathInput.value = r.path;
+      });
+      if (addBtn) addBtn.addEventListener("click", async () => {
+        const p = (pathInput && pathInput.value || "").trim();
+        if (!p) { fb.textContent = "请先填写或浏览选择目录"; return; }
+        addBtn.disabled = true;
+        fb.textContent = "检测中…";
+        try {
+          const r = await window.ysn.dshAddManual({ path: p });
+          if (r && r.ok) {
+            fb.textContent = "已登记：" + (r.path || p) + (r.layout ? "（" + r.layout + "）" : "") + "。正在重新扫描…";
+            await detect(false);
+          } else {
+            fb.textContent = (r && (r.reason || r.error)) || "该目录下未找到 DSH 宿主结构（需要 resources/app.asar 或 resources/app）";
+          }
+        } catch (e) {
+          fb.textContent = "失败：" + (e.message || e);
+        } finally {
+          addBtn.disabled = false;
+        }
+      });
+    }
     if (!missing) {
       const open = (ev) => { ev.stopPropagation(); openConfig(d); };
       card.addEventListener("click", open);
@@ -2495,6 +2542,32 @@ function renderUpdate() {
   }
 }
 
+/** Star 引导文案：安装/更新载荷前跳转仓库时展示。 */
+const STAR_NOTE = "本项目完全免费开源，全靠业余时间维护。如果它帮到了你，欢迎顺手给仓库点一个 Star——这是对作者最直接的鼓励，也让更多需要的人能找到它。";
+
+/** 跳转某目标的仓库页并显示 star 引导（不阻断后续流程）。 */
+async function openRepoWithStar(targetId, fbId) {
+  let repo = "";
+  try {
+    const { UPDATE_SOURCES } = await import("../updater.js");
+    repo = (UPDATE_SOURCES[targetId] || {}).repo || "";
+  } catch { /* 渲染层拿不到就用映射 */ }
+  const REPO_MAP = {
+    app: "yushang657/YS-pojia-Source",
+    dsh: "yushang657/DSH-YS-pojia",
+    codex: "yushang657/YS-pojia-Codex",
+    trae: "yushang657/YS-pojia-Trae",
+    workbuddy: "yushang657/YS-pojia-WorkBuddy",
+  };
+  const r = repo || REPO_MAP[targetId] || "";
+  if (r && typeof openLink === "function") {
+    try { await openLink(`https://github.com/${r}`); } catch { /* 打不开就跳过 */ }
+  }
+  const fb = fbId ? document.getElementById(fbId) : null;
+  if (fb) fb.textContent = "已打开仓库页面。" + STAR_NOTE;
+  return r;
+}
+
 function buildUpdateCard() {
   const card = el("div", "card");
   const u = state.update;           // { ok, targets:{id:...}, anyUpdate }
@@ -2519,37 +2592,71 @@ function buildUpdateCard() {
     const t = targets[id];
     const name = (t && t.label) || id;
     const upg = state.upgrading && state.upgrading.targetId === id;
+    const trk = (t && t.tracks && (t.tracks.payload || t.tracks.app)) || {};
+    const cur = trk.current || (t && t.local && (t.local.payload || t.local.app)) || "";
+    const lat = trk.latest || (t && t.latestVersion) || "";
 
     let stateChip;
+    let verSpan = "";
     let detail = "";
+
     if (!t || !t.configured) {
       stateChip = statusChip("idle", "未配置");
       detail = `<span class="caption">${escapeHTML((t && t.reason) || "尚未配置该目标的更新源")}</span>`;
     } else if (t.ok === false) {
       stateChip = statusChip("err", "检查失败");
-      detail = `<span class="caption" style="color:var(--dsw-alias-state-error-primary)">${escapeHTML(t.error || "未知错误")}</span>`;
-    } else if (t.updateAvailable) {
-      const trk = (t.tracks && (t.tracks.payload || t.tracks.app)) || {};
-      const lt = trk.latest || t.latestVersion;
-      stateChip = statusChip("warn", "可升级 " + lt);
-      detail = `<span class="caption mono">当前 ${escapeHTML(trk.current || "—")}</span>`;
+      detail = `<span class="caption" style="color:var(--dsw-alias-state-error-primary)">${escapeHTML(t.error || "网络或仓库不可达")}</span>`;
     } else {
-      stateChip = statusChip("ok", "已最新");
-      detail = `<span class="caption mono">${escapeHTML(t.latestTag || t.latestVersion || "")}</span>`;
+      // 统一三段：当前版本 · 最新版本 · 状态
+      const curShow = cur || "—";
+      const latShow = lat || "—";
+      verSpan = `<span class="caption mono">当前 ${escapeHTML(curShow)} · 最新 ${escapeHTML(latShow)}</span>`;
+      if (trk.state === "update-available" || t.updateAvailable) {
+        stateChip = statusChip("warn", "可升级");
+        const src = t.versionSource === "runtime-profile" ? '<span class="caption" title="读取自 profile 运行副本">运行副本</span>' : "";
+        detail = `${verSpan}${src}`;
+      } else if (trk.state === "local-newer" || trk.localNewer) {
+        stateChip = statusChip("ok", "本地更新");
+        const src = t.versionSource === "runtime-profile" ? '<span class="caption" title="读取自 profile 运行副本">运行副本</span>' : "";
+        detail = `${verSpan}${src}<span class="caption">本地版本高于仓库 release</span>`;
+      } else if (trk.state === "unknown") {
+        stateChip = statusChip("idle", "无法比较");
+        detail = `${verSpan}<span class="caption">本地版本缺失或指纹不适用</span>`;
+      } else {
+        stateChip = statusChip("ok", "已最新");
+        detail = `${verSpan}`;
+      }
     }
 
-    const btn = (t && t.configured && t.updateAvailable)
+  // 覆盖安装：任何 configured 状态都给安装入口——
+  //   可升级 → 「升级」；已最新 → 「重装」（覆盖安装当前版）；
+  //   本地更新 → 「覆盖安装」（回退到仓库版）；未知 → 「安装」。
+  const btnLabel = (() => {
+    if (upg) return "升级中…";
+    if (trk.state === "local-newer" || trk.localNewer) return "覆盖安装";
+    if (trk.state === "up-to-date" || (t && t.ok && !t.updateAvailable && !trk.unknown)) return "重装";
+    if (trk.state === "unknown") return "安装";
+    return "升级";
+  })();
+  const btn = (t && t.configured)
       ? `<button class="btn xs ${upg ? "" : "primary"}" data-upgrade="${escapeHTML(id)}"
            type="button"${upg || busy ? " disabled" : ""}>
-           ${upg ? "升级中…" : "升级"}</button>`
+           ${btnLabel}</button>`
+      : "";
+    // 历史版本：独立按键，不影响检查更新/升级流程
+    const histBtn = (t && t.configured)
+      ? `<button class="btn xs ghost" data-history="${escapeHTML(id)}" type="button"
+           title="查看该仓库的历史发行版并选择安装">历史版本</button>`
       : "";
 
-    return `<div class="set-row">
+    return `<div class="set-row" data-row="${escapeHTML(id)}">
         <div class="set-k">${escapeHTML(name)}<small>${escapeHTML(id)}</small></div>
         <div class="set-v" style="flex-wrap:wrap;gap:6px">
           ${stateChip}
           ${detail}
           ${btn}
+          ${histBtn}
+          <div class="hist-list" data-hist="${escapeHTML(id)}" style="display:none;width:100%"></div>
         </div>
       </div>`;
   }).join("");
@@ -2583,7 +2690,9 @@ function buildUpdateCard() {
       <span class="spacer"></span>${badge}
     </div>
     <div class="promo-actions" style="margin-top:8px">
-      <button class="btn sm primary" id="btn-update-check" type="button"${busy || state.upgrading ? " disabled" : ""}>
+      <button class="btn sm" id="btn-update-refresh" type="button"${busy ? " disabled" : ""}>
+          <span data-icon="refresh"></span><span>刷新</span></button>
+        <button class="btn sm primary" id="btn-update-check" type="button"${busy || state.upgrading ? " disabled" : ""}>
         <span data-icon="download"></span><span>${busy ? "检查中…" : "检查更新"}</span>
       </button>
       <button class="btn sm" id="btn-open-releases" type="button">
@@ -2601,10 +2710,87 @@ function buildUpdateCard() {
   // 事件
   const chk = card.querySelector("#btn-update-check");
   if (chk) chk.addEventListener("click", () => doUpdateCheck());
+  const rf = card.querySelector("#btn-update-refresh");
+  if (rf) rf.addEventListener("click", () => doUpdateCheck(true));
   const rel = card.querySelector("#btn-open-releases");
   if (rel) rel.addEventListener("click", () => openReleasesPage());
   card.querySelectorAll("button[data-upgrade]").forEach((b) => {
-    b.addEventListener("click", () => startUpgrade(b.dataset.upgrade));
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      startUpgrade(b.dataset.upgrade);
+    });
+  });
+
+  // ── 历史版本：展开发行版列表，选择后远程安装 ──
+  card.querySelectorAll("button[data-history]").forEach((hb) => {
+    hb.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      const id = hb.dataset.history;
+      const list = card.querySelector(`[data-hist="${id}"]`);
+      if (!list) return;
+      if (list.style.display !== "none") { list.style.display = "none"; return; }
+      list.style.display = "block";
+      list.innerHTML = '<span class="caption">加载发行版列表…</span>';
+      try {
+        const r = await window.ysn.listReleases({ targetId: id, limit: 12 });
+        if (!r || !r.ok) {
+          list.innerHTML = `<span class="caption" style="color:var(--dsw-alias-state-error-primary)">${escapeHTML((r && r.error) || "拉取失败")}</span>`;
+          return;
+        }
+        if (!r.releases.length) {
+          list.innerHTML = '<span class="caption">该仓库还没有发行版。</span>';
+          return;
+        }
+        // 每个发行版带可折叠的发布说明（自由拉开/收回）
+        list.innerHTML = r.releases.map((rel, i) => `
+          <div class="hist-item" style="border-left:2px solid var(--dsw-border-color, rgba(255,255,255,.15));padding-left:8px;margin:6px 0">
+            <div class="row" style="gap:6px;align-items:center">
+              <span class="caption mono" style="min-width:90px">v${escapeHTML(rel.tag)}</span>
+              <span class="caption">${escapeHTML(rel.name || "")}${rel.prerelease ? "（预发布）" : ""}</span>
+              <button class="btn xs" data-install-tag="${escapeHTML(rel.tag)}" data-install-target="${escapeHTML(id)}"
+                type="button">装这版</button>
+              ${rel.body ? `<button class="btn xs ghost" data-desc="${i}" type="button">介绍</button>` : ""}
+              <a class="caption" href="${escapeHTML(rel.url)}" target="_blank" rel="noreferrer">发行页</a>
+            </div>
+            ${rel.body ? `<div class="caption hist-desc" data-desc-body="${i}" style="display:none;white-space:pre-wrap;margin-top:4px;max-height:180px;overflow:auto">${escapeHTML(rel.body)}</div>` : ""}
+          </div>`).join("") +
+          '<div class="caption" id="fb-update" style="margin-top:4px"></div>';
+        // 介绍折叠交互
+        list.querySelectorAll("button[data-desc]").forEach((db) => {
+          db.addEventListener("click", (e2) => {
+            e2.stopPropagation();
+            const body = list.querySelector(`[data-desc-body="${db.dataset.desc}"]`);
+            if (!body) return;
+            const open = body.style.display === "none";
+            body.style.display = open ? "block" : "none";
+            db.textContent = open ? "收起" : "介绍";
+          });
+        });
+        list.querySelectorAll("button[data-install-tag]").forEach((ib) => {
+          ib.addEventListener("click", async (e2) => {
+            e2.stopPropagation();
+            const tag = ib.dataset.installTag, tid = ib.dataset.installTarget;
+            const fb = list.querySelector("#fb-update");
+            // 强制跳转仓库引导 star（不阻断）
+            await openRepoWithStar(tid, "fb-update");
+            if (fb) fb.textContent = "已打开仓库页面，正在安装 v" + tag + " …";
+            ib.disabled = true;
+            try {
+              const rr = await window.ysn.installRemote({ targetId: tid, tag });
+              if (fb) fb.textContent = (rr && rr.ok)
+                ? `v${tag} 载荷已就位${rr.sha256 ? "（sha256 " + rr.sha256 + "）" : ""}。` + STAR_NOTE
+                : ((rr && rr.error) || "安装失败") + ((rr && rr.releaseUrl) ? ` 发行页：${rr.releaseUrl}` : "");
+            } catch (e3) {
+              if (fb) fb.textContent = "安装失败：" + (e3.message || e3);
+            } finally {
+              ib.disabled = false;
+            }
+          });
+        });
+      } catch (e) {
+        list.innerHTML = `<span class="caption">拉取失败：${escapeHTML(e.message || e)}</span>`;
+      }
+    });
   });
 
   return card;
@@ -2613,9 +2799,10 @@ function buildUpdateCard() {
 /** 检查更新：一次拉全部目标，各自独立。 */
 function refreshAfterUpdate() { renderSettings(); if (state.page === "update") renderUpdate(); }
 
-async function doUpdateCheck() {
+async function doUpdateCheck(silent = false) {
   if (state.updateBusy) return;
   state.updateBusy = true;
+  state.updateCheckSilent = Boolean(silent);
   refreshAfterUpdate();
   try {
     const r = await window.ysn.updateCheck({});
@@ -2643,6 +2830,17 @@ function openReleasesPage() {
  * 的后果 —— 用户要在知情的前提下点。
  */
 async function startUpgrade(targetId) {
+  // 强制跳转对应仓库引导 star（不等待、不阻断升级流程）
+  try { await openRepoWithStar(targetId, "fb-update"); } catch { /* 打不开就继续升级 */ }
+  // 本地版本高于仓库时确认覆盖语义（不阻断，仅提示）
+  try {
+    const t = ((state.update && state.update.targets) || {})[targetId];
+    const trk = t && t.tracks && (t.tracks.payload || t.tracks.app);
+    if (trk && (trk.state === "local-newer" || trk.localNewer)) {
+      const fb = document.getElementById("fb-update");
+      if (fb) fb.textContent = "本地版本高于仓库，将覆盖安装为仓库版本（先备份可回滚）。";
+    }
+  } catch { /* ignore */ }
   if (state.upgrading) return;
   const t = state.update && state.update.targets ? state.update.targets[targetId] : null;
   const name = (t && t.label) || targetId;

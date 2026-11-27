@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
-import { detectAll, dshCompat, BACKUP_TAG } from "./detector.js";
+import { detectAll, dshCompat, dshAddManualInstall, BACKUP_TAG } from "./detector.js";
 import { runAction, uninstallTarget } from "./injector.js";
 import { buildInsight, writeProfileState, writeArmorRules, readProfileState, auditLogPath, buildArmorSnapshot } from "./insight.js";
 import { readAllDetails, readTargetDetail, readPatchStatus, resolvePluginBin } from "./status.js";
@@ -79,6 +79,47 @@ function createWindow() {
 }
 
 // ───────────────────────────────────────────────────────────── IPC
+
+ipcMain.handle("ysn:listReleases", async (_e, payload) => {
+  try {
+    const { listReleases } = await import("./updater.js");
+    return await listReleases(String(payload && payload.targetId || ""), Number(payload && payload.limit) || 20);
+  } catch (e) {
+    return { ok: false, error: String(e && e.message || e) };
+  }
+});
+
+ipcMain.handle("ysn:installRemote", async (e, payload) => {
+  const { targetId, tag } = payload || {};
+  try {
+    const { installPayloadFromRemote } = await import("./updater.js");
+    const r = await installPayloadFromRemote(targetId, tag, {
+      log: (m) => { try { e.sender.send("ysn:upgradeProgress", { target: targetId, msg: m }); } catch { /* ignore */ } },
+    });
+    return r;
+  } catch (err) {
+    return { ok: false, error: String(err && err.message || err) };
+  }
+});
+
+ipcMain.handle("ysn:dshPickDir", async () => {
+  const r = await dialog.showOpenDialog({
+    title: "选择 DSH 宿主安装目录（含 resources 的那一层）",
+    properties: ["openDirectory"],
+  });
+  if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+  return { ok: true, path: r.filePaths[0] };
+});
+
+ipcMain.handle("ysn:dshAddManual", async (_e, payload) => {
+  try {
+    const p = String(payload && payload.path || "");
+    const r = dshAddManualInstall(p);
+    return r;
+  } catch (e) {
+    return { ok: false, reason: String(e && e.message || e) };
+  }
+});
 
 ipcMain.handle("ysn:detect", async () => {
   return detectAll();

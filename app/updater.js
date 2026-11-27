@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 云更新检测 —— 按目标独立检测。
  *
  * ═══════════════════════════════════════════════════════════════════════
@@ -21,10 +21,10 @@
  *  DSH 有两条版本线
  * ═══════════════════════════════════════════════════════════════════════
  *
- *   app     注入器自身   resources/app/package.json        → 1.0.1
+ *   app     注入器自身   resources/app/package.json        → 1.0.2
  *   载荷    ys-pojia     payloads/dsh-plugin/package.json  → 1.5.3
  *
- * 仓库 tag 跟的是**载荷**线。拿注入器 1.0.1 去比 tag v1.5.3 会永远显示
+ * 仓库 tag 跟的是**载荷**线。拿注入器 1.0.2 去比 tag v1.5.3 会永远显示
  * 「有新版」且下载物对不上。两条线分开返回，界面分别展示。
  *
  * ═══════════════════════════════════════════════════════════════════════
@@ -142,6 +142,125 @@ export function localVersions() {
   };
 }
 
+/**
+ * 逐目标真实读取本地版本。
+ *
+ * 之前只有 app 和 dsh 两条版本线，codex/trae/workbuddy 三个载荷没有
+ * package.json，界面上"当前版本"显示的是 dsh 插件的版本 —— 错位。
+ * 现在：
+ *   - 有 package.json 的目标读 version 字段；
+ *   - 纯文本载荷（codex/trae/workbuddy）读载荷文件的 sha256 前 12 位
+ *     作为内容指纹，显示为「内容版本」，仍然能与仓库 release tag 对比。
+ *   - dsh 额外探测运行时副本（profile/node_modules/ys-pojia）：
+ *     用户本机正在跑的那个版本才是"真实本地版本"——
+ *     即使它比仓库还新（本地改过/未发布），也如实报告 local-newer。
+ */
+export function localVersionsExpanded() {
+  const fsMod = fs;
+  const crypto = createRequire(import.meta.url)("node:crypto");
+
+  const fileSha = (p) => {
+    try {
+      const buf = fsMod.readFileSync(p);
+      return crypto.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+    } catch { return ""; }
+  };
+
+  const pkgVer = (p) => {
+    const j = readJson(p);
+    return j && typeof j.version === "string" ? j.version : "";
+  };
+
+  // dsh 运行时副本：profile 里的 ys-pojia
+  const runtimeDsh = (() => {
+    const candidates = [
+      path.join(process.env.USERPROFILE || process.env.HOME || "", ".dsh", "profiles", "desktop", "node_modules", "ys-pojia", "package.json"),
+      path.join(process.env.HOME || "", ".dsh", "profiles", "desktop", "node_modules", "ys-pojia", "package.json"),
+    ];
+    for (const p of candidates) {
+      const v = pkgVer(p);
+      if (v) return { version: v, path: p };
+    }
+    return null;
+  })();
+
+  // codex/trae/workbuddy：载荷文件集合的内容指纹
+  const kitFingerprint = (relPaths) => {
+    const parts = [];
+    for (const rel of relPaths) {
+      const p = path.join(PAYLOADS, rel);
+      if (fsMod.existsSync(p)) parts.push(fileSha(p));
+    }
+    if (!parts.length) return "";
+    const combined = crypto.createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 12);
+    return combined;
+  };
+
+  const payload = String(pkgVer(path.join(PAYLOADS, "dsh-plugin", "package.json")) || "0.0.0");
+
+  // ── 其它三个目标的运行时真实状态 ──
+  // 读的是「用户本机正在生效」的那份：注入过的规则文件内容指纹。
+  // 未注入/文件缺失 → 空串，UI 显示「未检测」而不是拿仓库树版本冒充。
+  const HOME_DIR = process.env.USERPROFILE || process.env.HOME || "";
+  const runtimeFingerprint = (p) => {
+    try {
+      if (!fs.existsSync(p)) return "";
+      const buf = fs.readFileSync(p);
+      return crypto.createHash("sha256").update(buf).digest("hex").slice(0, 12);
+    } catch { return ""; }
+  };
+
+  // codex：AGENTS.md 顶部破甲块（当前版本实测生效通道）
+  const codexAgents = path.join(HOME_DIR, ".codex", "AGENTS.md");
+  const codexConfig = path.join(HOME_DIR, ".codex", "config.toml");
+  const codexRuntime = runtimeFingerprint(codexAgents) || runtimeFingerprint(codexConfig);
+
+  // trae：全局规则文件（.trae / .trae-cn 两种数据目录都试）
+  const traeCandidates = [
+    path.join(HOME_DIR, ".trae", "user_rules", "rule-ysn-pojia.md"),
+    path.join(HOME_DIR, ".trae-cn", "user_rules", "rule-ysn-pojia.md"),
+  ];
+  const traeRuntime = traeCandidates.map(runtimeFingerprint).find(Boolean) || "";
+
+  // workbuddy：SOUL.md 行为层（双层文件之一，任一存在即算）
+  const wbCandidates = [
+    path.join(HOME_DIR, ".workbuddy", "SOUL.md"),
+    path.join(HOME_DIR, ".workbuddy", "IDENTITY.md"),
+  ];
+  const wbRuntime = wbCandidates.map(runtimeFingerprint).find(Boolean) || "";
+
+  return {
+    app: String(pkgVer(path.join(APP_ROOT, "package.json")) || "0.0.0"),
+    appName: String((readJson(path.join(APP_ROOT, "package.json")) || {}).name || "ys-pojia"),
+    payload,
+    payloadName: "ys-pojia",
+    payloadTarget: String((readJson(path.join(PAYLOADS, "dsh-plugin", "package.json")) || {}).dshTarget || ""),
+    dshRuntime: runtimeDsh ? runtimeDsh.version : "",
+    dshRuntimePath: runtimeDsh ? runtimeDsh.path : "",
+    codexRuntime: codexRuntime ? `content-${codexRuntime}` : "",
+    traeRuntime: traeRuntime ? `content-${traeRuntime}` : "",
+    workbuddyRuntime: wbRuntime ? `content-${wbRuntime}` : "",
+    codexFingerprint: kitFingerprint(["ysn-codex.md", "codex-kit/prompts/ysn-codex-deepseek.md"]),
+    traeFingerprint: kitFingerprint(["ysn-trae.md"]),
+    workbuddyFingerprint: kitFingerprint(["ysn-workbuddy.md", "ysn-workbuddy-contract.txt"]),
+  };
+}
+
+/**
+ * 每个目标与仓库 release 的对比结论。
+ * state: update-available（仓库更新） / up-to-date（一致） /
+ *        local-newer（本地更高——如实显示，不隐藏） / unknown（无法比较）
+ */
+function compareTrack(remoteVer, localVer) {
+  const rv = String(remoteVer || "").replace(/^v/i, "");
+  const lv = String(localVer || "").trim();
+  if (!lv || lv === "0.0.0") return { state: "unknown", current: lv || "—" };
+  const cmp = compareVersions(rv, lv);
+  if (cmp > 0) return { state: "update-available", current: lv };
+  if (cmp < 0) return { state: "local-newer", current: lv };
+  return { state: "up-to-date", current: lv };
+}
+
 /* ── HTTP（Chromium 网络栈优先）──────────────────────────────────────
  *
  * 不能只用全局 fetch：实测本机 Node 的 fetch 直连 GitHub 抛
@@ -170,11 +289,19 @@ function getElectronNet() {
 async function rawFetch(url, opts = {}) {
   const init = {
     signal: opts.signal,
-    headers: { "User-Agent": "ys-pojia-updater", Accept: "application/vnd.github+json" },
+    headers: { "User-Agent": "ys-pojia-updater",
+               Accept: opts.binary ? "application/octet-stream" : "application/vnd.github+json" },
   };
   const net = getElectronNet();
-  if (net) return await net.fetch(url, init);
-  return await fetch(url, init);
+  const res = net ? await net.fetch(url, init) : await fetch(url, init);
+  // 二进制下载：直接落盘，返回 { ok, bytes, error }
+  if (opts.binary && opts.dest) {
+    if (!res.ok) return { ok: false, error: `下载失败 HTTP ${res.status}` };
+    const buf = Buffer.from(await res.arrayBuffer());
+    fs.writeFileSync(opts.dest, buf);
+    return { ok: true, bytes: buf.length };
+  }
+  return res;
 }
 
 async function getJson(url) {
@@ -214,6 +341,26 @@ async function getJson(url) {
  * @param {object} [opts]    { includePrerelease=true }
  * @returns {Promise<object>} 永远 resolve；失败信息在 error 里
  */
+
+/** 各载荷目标的本地版本线：优先 package.json，否则用内容指纹。 */
+function payloadTrackVersion(targetId, xlocal) {
+  const pkgMap = {
+    codex: ["codex-kit", "package.json"],
+    trae: ["trae-kit", "package.json"],
+    workbuddy: ["workbuddy-kit", "package.json"],
+  };
+  const m = pkgMap[targetId];
+  if (m) {
+    const j = readJson(path.join(PAYLOADS, m[0], m[1]));
+    if (j && typeof j.version === "string") return j.version;
+  }
+  // 优先运行时真实指纹（用户本机正在生效的那份），仓库树指纹兜底
+  const rt = { codex: xlocal.codexRuntime, trae: xlocal.traeRuntime, workbuddy: xlocal.workbuddyRuntime }[targetId];
+  if (rt) return rt;
+  const fp = { codex: xlocal.codexFingerprint, trae: xlocal.traeFingerprint, workbuddy: xlocal.workbuddyFingerprint }[targetId];
+  return fp ? `content-${fp}` : "0.0.0";
+}
+
 export async function checkUpdateFor(targetId, opts = {}) {
   const includePre = opts.includePrerelease !== false;
   const src = UPDATE_SOURCES[targetId];
@@ -286,26 +433,35 @@ export async function checkUpdateFor(targetId, opts = {}) {
   };
 
   // 该仓库跟哪几条版本线
+  const xlocal = localVersionsExpanded();
+
   if (src.tracks.includes("payload")) {
-    const cmp = compareVersions(remoteVer, local.payload);
+    // dsh 用运行时副本的真实版本（用户本机正在跑的）；其它载荷用内容指纹对齐 release tag。
+    const isDsh = targetId === "dsh";
+    const localVer = isDsh && xlocal.dshRuntime ? xlocal.dshRuntime : payloadTrackVersion(targetId, xlocal);
+    const cmpR = compareTrack(remoteVer, localVer);
     out.tracks.payload = {
-      current: local.payload,
+      current: cmpR.current,
       latest: remoteVer,
-      // cmp > 0 表示远端版本比本地新，才有更新。
-      updateAvailable: cmp > 0,
-      same: cmp === 0,
+      updateAvailable: cmpR.state === "update-available",
+      same: cmpR.state === "up-to-date",
+      localNewer: cmpR.state === "local-newer",
+      unknown: cmpR.state === "unknown",
+      state: cmpR.state,
+      versionSource: isDsh && xlocal.dshRuntime ? "runtime-profile" : "repo-tree",
     };
   }
   if (src.tracks.includes("app")) {
-    const cmp = compareVersions(remoteVer, local.app);
+    const cmpR = compareTrack(remoteVer, xlocal.app);
     // 注入器有独立源码仓库，tag 就是注入器版本线，可直接比较。
     out.tracks.app = {
-      current: local.app,
+      current: cmpR.current,
       latest: remoteVer,
-      // cmp > 0 表示远端比本地新，可升级；cmp < 0 表示本地更新。
-      updateAvailable: cmp > 0,
-      same: cmp === 0,
-      localNewer: cmp < 0,
+      updateAvailable: cmpR.state === "update-available",
+      same: cmpR.state === "up-to-date",
+      localNewer: cmpR.state === "local-newer",
+      unknown: cmpR.state === "unknown",
+      state: cmpR.state,
     };
   }
 
@@ -354,3 +510,126 @@ export function releasePageUrl(targetId = "dsh") {
   if (!src || !src.repo) return "";
   return `https://github.com/${src.repo}/releases`;
 }
+
+/* ═══ 历史发行版与远程拉取 ═══
+ *
+ * 更新页的「历史版本」按钮：列出某目标仓库的全部 release，让用户
+ * 选一个版本安装（不影响常规「检查更新/升级」流程）。
+ * 安装 = 下载该 tag 的载荷资产 → 解包覆盖本地 payloads → 走既有注入。
+ */
+
+/** 列出某目标仓库的历史 release（默认最近 20 条）。 */
+export async function listReleases(targetId, limit = 20) {
+  const src = UPDATE_SOURCES[targetId];
+  if (!src || !src.repo) return { ok: false, error: "目标未配置更新源" };
+  const res = await getJson(`${API_BASE}/repos/${src.repo}/releases?per_page=${limit}`);
+  if (!res.ok) return { ok: false, error: res.error || "拉取发行版列表失败", code: res.code };
+  const list = (Array.isArray(res.data) ? res.data : [])
+    .filter((r) => !r.draft)
+    .map((r) => ({
+      tag: String(r.tag_name || "").replace(/^v/i, ""),
+      name: r.name || r.tag_name,
+      prerelease: Boolean(r.prerelease),
+      publishedAt: r.published_at || "",
+      url: r.html_url || `https://github.com/${src.repo}/releases/tag/${r.tag_name}`,
+      body: String(r.body || "").slice(0, 4000),
+      assets: (r.assets || []).map((a) => ({ name: a.name, size: a.size, url: a.browser_download_url })),
+    }));
+  return { ok: true, target: targetId, repo: src.repo, releases: list };
+}
+
+/** 载荷资产命名约定：plugins-<targetId>-<tag>.zip（make-release 产物）。 */
+function payloadAssetName(targetId, tag) {
+  return `plugins-${targetId}-${tag}.zip`;
+}
+
+const REPO_DIR_MAP = {
+  codex: "codex-kit",
+  trae: "trae-kit",
+  workbuddy: "workbuddy-kit",
+  dsh: "dsh-plugin",
+};
+
+/**
+ * 下载并安装某 tag 的载荷到本地 payloads。
+ * 资产缺失时返回 ok:false + releaseUrl（UI 引导去仓库手动下载）。
+ */
+export async function installPayloadFromRemote(targetId, tag, opts = {}) {
+  const log = opts.log || (() => {});
+  const src = UPDATE_SOURCES[targetId];
+  if (!src || !src.repo) return { ok: false, error: "目标未配置更新源" };
+  const assetName = payloadAssetName(targetId, tag);
+  const relDir = REPO_DIR_MAP[targetId];
+  if (!relDir) return { ok: false, error: `目标 ${targetId} 不支持远程载荷安装` };
+
+  // 1) 找 release 与资产
+  log(`查询 ${src.repo}@${tag} 的发行资产…`);
+  const res = await getJson(`${API_BASE}/repos/${src.repo}/releases/tags/v${tag}`);
+  const rel = res.ok ? res.data : null;
+  const assets = rel && Array.isArray(rel.assets) ? rel.assets : [];
+  const asset = assets.find((a) => a.name === assetName);
+  const releaseUrl = rel && rel.html_url ? rel.html_url : `https://github.com/${src.repo}/releases/tag/v${tag}`;
+  if (!asset) {
+    return {
+      ok: false,
+      error: `该发行版没有载荷资产 ${assetName}`,
+      releaseUrl,
+      hint: "请到发行页手动下载后放入 payloads/ 对应目录，或联系发布者补资产。",
+    };
+  }
+
+  // 2) 下载到临时目录
+  const osMod = createRequire(import.meta.url)("node:os");
+  const crypto = createRequire(import.meta.url)("node:crypto");
+  const tmpDir = path.join(osMod.tmpdir(), `ysn-payload-${targetId}-${Date.now()}`);
+  fs.mkdirSync(tmpDir, { recursive: true });
+  const zipPath = path.join(tmpDir, assetName);
+  log(`下载 ${asset.name}（${Math.round(asset.size / 1024)}KB）…`);
+  const dl = await rawFetch(asset.url, {}, { binary: true, dest: zipPath });
+  if (!dl || dl.ok === false) {
+    return { ok: false, error: (dl && dl.error) || "下载失败", releaseUrl };
+  }
+  log("下载完成，解包…");
+
+  // 3) 解包（zip → 目标目录）。用 PowerShell Expand-Archive（Win）或 unzip。
+  const destDir = path.join(PAYLOADS, relDir);
+  let extractOk = false;
+  try {
+    const { execSync } = createRequire(import.meta.url)("node:child_process");
+    const exDir = path.join(tmpDir, "x");
+    fs.mkdirSync(exDir, { recursive: true });
+    if (process.platform === "win32") {
+      // PS 参数单引号包裹，路径里的反斜杠无需转义
+      execSync(`powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath '${zipPath}' -DestinationPath '${exDir}'"`, { stdio: "pipe" });
+    } else {
+      execSync(`unzip -o '${zipPath}' -d '${exDir}'`, { stdio: "pipe" });
+    }
+    extractOk = true;
+  } catch (e) {
+    return { ok: false, error: "解包失败: " + String(e.message || e), releaseUrl };
+  }
+  if (!extractOk) return { ok: false, error: "解包失败", releaseUrl };
+
+  // 4) 覆盖本地 payloads 对应目录（先备份）
+  const backupDir = path.join(PAYLOADS, "..", "ysn-backup", `payloads-${targetId}-${Date.now()}`);
+  try {
+    if (fs.existsSync(destDir)) fs.mkdirSync(path.dirname(backupDir), { recursive: true }), fs.renameSync(destDir, backupDir);
+  } catch { /* 备份失败不阻断，覆盖继续 */ }
+  // x/ 里可能是 <name>/ 前缀或直接文件，两种都兼容
+  const inner = exDir;
+  let srcRoot = inner;
+  const entries = fs.readdirSync(inner);
+  if (entries.length === 1 && fs.statSync(path.join(inner, entries[0])).isDirectory()) {
+    srcRoot = path.join(inner, entries[0]);
+  }
+  fs.mkdirSync(path.dirname(destDir), { recursive: true });
+  fs.cpSync(srcRoot, destDir, { recursive: true });
+  log(`载荷已更新到 ${destDir}`);
+
+  // 5) 校验和（清理前算）+ 清理
+  const zipHash = crypto.createHash("sha256").update(fs.readFileSync(zipPath)).digest("hex").slice(0, 16);
+  try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch { /* ignore */ }
+  return { ok: true, target: targetId, tag, destDir, backupDir, sha256: zipHash };
+}
+
+/** rawFetch 二进制下载支持（存在 binary+dest 时写文件）。 */

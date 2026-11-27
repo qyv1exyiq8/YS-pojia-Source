@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld("ysn", {
   clearBackups: (payload) => ipcRenderer.invoke("ysn:clearBackups", payload),
   readPrompt: (payload) => ipcRenderer.invoke("ysn:readPrompt", payload),
   writePrompt: (payload) => ipcRenderer.invoke("ysn:writePrompt", payload),
+  // DSH 手动兜底：选目录 + 登记
+  listReleases: (payload) => ipcRenderer.invoke("ysn:listReleases", payload),
+  installRemote: (payload) => ipcRenderer.invoke("ysn:installRemote", payload),
+  dshPickDir: () => ipcRenderer.invoke("ysn:dshPickDir"),
+  dshAddManual: (payload) => ipcRenderer.invoke("ysn:dshAddManual", payload),
+
   env: () => ipcRenderer.invoke("ysn:env"),
   codexModeGet: () => ipcRenderer.invoke("ysn:codexModeGet"),
   codexModeSet: (mode) => ipcRenderer.invoke("ysn:codexModeSet", mode),
