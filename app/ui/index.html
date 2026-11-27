@@ -872,6 +872,32 @@ select.input { cursor: pointer; }
   background: var(--dsw-alias-bg-layer-2); border: 0.5px solid var(--dsw-alias-border-l1);
   white-space: pre-wrap; line-height: 1.6; }
 
+/* ── 仓库跳转按钮（设置页置顶卡）──────────────────────────────────── */
+.repo-jump-label { margin: 12px 0 8px; font-size: 11px; font-weight: 600;
+  letter-spacing: .04em; color: var(--dsw-alias-label-secondary); }
+.repo-jump-list { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.repo-jump { display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 12px; border: 0.5px solid var(--dsw-alias-border-l1); border-radius: 8px;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+  cursor: pointer; text-align: left; transition: .15s; }
+.repo-jump:hover { border-color: var(--dsw-alias-state-business-primary);
+  background: var(--dsw-alias-interactive-bg-hover); }
+.repo-jump.selected { border-color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 10%, var(--dsw-alias-bg-layer-2)); }
+.repo-jump.selected .repo-jump-n { color: var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-state-business-primary); }
+.repo-jump-go { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.repo-jump-go .caption { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repo-jump-n { width: 20px; height: 20px; border-radius: 6px; flex: none;
+  display: grid; place-items: center; font-family: var(--ds-font-family-code);
+  font-size: 11px; font-weight: 700; color: var(--dsw-alias-state-business-primary);
+  background: color-mix(in oklab, var(--dsw-alias-state-business-primary) 12%, transparent); }
+.repo-jump-text { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.repo-jump-text b { font-size: 12.5px; font-weight: 550; }
+.repo-jump-text small { font-family: var(--ds-font-family-code); font-size: 10px;
+  color: var(--dsw-alias-label-secondary); }
+.repo-jump > [data-icon] svg { width: 15px; height: 15px; opacity: .6; }
+
 /* ── 首次免责弹窗 ─────────────────────────────────────────────── */
 .disclaimer-modal { width: min(620px, 100%); padding: 0; overflow: hidden; }
 .disc-head { display: flex; align-items: center; gap: 14px; padding: 20px 22px 16px;
@@ -1123,7 +1149,7 @@ select.input { cursor: pointer; }
           </div>
           <div class="brand-name">YS pojia</div>
         </div>
-        <div class="brand-ver" id="brand-ver">v1.0.0</div>
+        <div class="brand-ver" id="brand-ver">v1.0.1</div>
       </div>
 
       <div class="eyebrow">目标</div>
@@ -1151,6 +1177,10 @@ select.input { cursor: pointer; }
       </button>
       <button class="nav-item" data-page="tools" id="nav-tools" title="工具">
         <span data-icon="terminal"></span><span>工具</span>
+      </button>
+      <button class="nav-item" data-page="update" id="nav-update" title="检查更新">
+        <span data-icon="download"></span><span>检查更新</span>
+        <span class="nav-count" id="nav-update-count"></span>
       </button>
 
       <div class="side-bottom">
@@ -1209,6 +1239,9 @@ select.input { cursor: pointer; }
               <p class="page-sub" style="margin-bottom:0">本机 AI 软件的注入状态。点任一应用进入配置。</p>
             </div>
             <div class="row" style="gap:8px;flex-wrap:nowrap">
+              <button class="btn sm" id="btn-home-star" title="去 YS pojia 主仓库点 Star">
+                <span data-icon="star"></span><span>点 Star 支持</span>
+              </button>
               <button class="btn sm" id="btn-rescan"><span data-icon="refresh"></span><span>重新扫描</span></button>
             </div>
           </div>
@@ -1359,6 +1392,15 @@ select.input { cursor: pointer; }
         </div>
       </main>
 
+
+      <!-- ═══ 检查更新 ═══ -->
+      <main class="page hidden" id="page-update">
+        <div class="page-inner">
+          <h1 class="page-title">检查更新</h1>
+          <p class="page-sub">注入器与各载荷独立检测版本，点击按钮后才查询，不轮询、不上报。</p>
+          <div id="update-body" class="stack"></div>
+        </div>
+      </main>
 
       <!-- ═══ 设置 ═══ -->
       <main class="page hidden" id="page-settings">

@@ -1,15 +1,11 @@
 {
   "name": "ys-pojia",
   "productName": "YS pojia",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "YS pojia —— AI 软件破甲注入器：检测本机 AI 软件，一键注入破甲规则，自动备份，可回滚",
   "main": "app/main.js",
   "type": "module",
   "private": true,
-  "author": {
-    "name": "YS",
-    "email": "ys@localhost"
-  },
-  "license": "MIT",
-  "homepage": "https://github.com/yushang657/YS-pojia-Source"
+  "author": "YS",
+  "license": "MIT"
 }

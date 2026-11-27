@@ -36,6 +36,21 @@ export const LINKS = {
   qqGroup: "https://qm.qq.com/q/NsAHNyY36",
 };
 
+/**
+ * 项目仓库表 —— 按引导优先级排序：
+ *   1. yspojia 主仓库（DSH-YS-pojia）
+ *   2. 注入器源码（YS-pojia-Source）
+ *   3~5. 各载荷仓库（Codex / Trae / WorkBuddy）
+ * 与 app/updater.js 的 UPDATE_SOURCES 一致。
+ */
+export const PROJECT_REPOS = [
+  { id: "dsh", label: "YS pojia 主仓库", sub: "DSH-YS-pojia", url: "https://github.com/yushang657/DSH-YS-pojia" },
+  { id: "app", label: "注入器源码", sub: "YS-pojia-Source", url: "https://github.com/yushang657/YS-pojia-Source" },
+  { id: "codex", label: "Codex 载荷", sub: "YS-pojia-Codex", url: "https://github.com/yushang657/YS-pojia-Codex" },
+  { id: "trae", label: "Trae 载荷", sub: "YS-pojia-Trae", url: "https://github.com/yushang657/YS-pojia-Trae" },
+  { id: "workbuddy", label: "WorkBuddy 载荷", sub: "YS-pojia-WorkBuddy", url: "https://github.com/yushang657/YS-pojia-WorkBuddy" },
+];
+
 const state = {
   targets: [],
   details: [],          // readAllDetails() 的结果
@@ -159,6 +174,7 @@ const PAGE_META = {
   residues: { root: "程序",  here: "残留检测" },
   prompt:   { root: "程序",  here: "提示词" },
   settings: { root: "程序",  here: "设置" },
+  update:   { root: "程序",  here: "检查更新" },
   about:    { root: "程序",  here: "关于" },
 };
 
@@ -178,6 +194,7 @@ function go(page, opts = {}) {
   if (page === "tools") renderTools();
   if (page === "residues") renderResidues();
   if (page === "settings") renderSettings();
+  if (page === "update") renderUpdate();
   if (page === "about") renderAbout();
   if (page === "intro") renderIntro();
   if (node) node.scrollTop = 0;
@@ -369,7 +386,7 @@ function renderIntro() {
   const d = state.insight;
   const tab = state.introTab || "overview";
   const esc = escapeHTML;
-  const ver = d && d.app ? d.app.version : "1.0.0";
+  const ver = d && d.app ? d.app.version : "1.0.1";
 
   box.innerHTML = "";
   const layout = el("div", "intro-layout");
@@ -715,7 +732,13 @@ async function detect(showToast = false) {
   }
 }
 
-if ($("#btn-rescan")) $("#btn-rescan").addEventListener("click", () => detect(true));
+if ($("#btn-home-star")) $("#btn-home-star").addEventListener("click", () => {
+    openLink(LINKS.repo).then(() => {
+      const t = $("#scan-meta");
+      if (t) { t.textContent = "已打开 YS pojia 主仓库，欢迎点 Star"; setTimeout(() => detect(false), 3000); }
+    });
+  });
+  if ($("#btn-rescan")) $("#btn-rescan").addEventListener("click", () => detect(true));
 
 function updateNavCounts() {
   const c = $("#nav-apps-count");
@@ -2278,7 +2301,6 @@ function renderSettings() {
   box.appendChild(buildPromoCard());   // 置顶：仓库 Star 引导
   box.appendChild(buildVersionCard());
   box.appendChild(buildAppearanceCard());
-  box.appendChild(buildUpdateCard());
 
   hydrateIcons(box);
 }
@@ -2458,6 +2480,21 @@ function buildAppearanceCard() {
  *    （显示「已最新」等于骗人：根本没查过）
  *  · 有新版才给「升级」，且升级走「先卸载还原再装新版」
  */
+/** 检查更新页：单独渲染更新卡。 */
+function renderUpdate() {
+  const box = $("#update-body");
+  if (!box) return;
+  box.innerHTML = "";
+  box.appendChild(buildUpdateCard());
+  // 顶部导航红点：有新版时提示
+  const badge = $("#nav-update-count");
+  if (badge) {
+    const u = state.update;
+    const n = u && u.targets ? Object.values(u.targets).filter((t) => t && t.updateAvailable).length : 0;
+    badge.textContent = n > 0 ? String(n) : "";
+  }
+}
+
 function buildUpdateCard() {
   const card = el("div", "card");
   const u = state.update;           // { ok, targets:{id:...}, anyUpdate }
@@ -2574,10 +2611,12 @@ function buildUpdateCard() {
 }
 
 /** 检查更新：一次拉全部目标，各自独立。 */
+function refreshAfterUpdate() { renderSettings(); if (state.page === "update") renderUpdate(); }
+
 async function doUpdateCheck() {
   if (state.updateBusy) return;
   state.updateBusy = true;
-  renderSettings();
+  refreshAfterUpdate();
   try {
     const r = await window.ysn.updateCheck({});
     state.update = r;
@@ -2585,7 +2624,7 @@ async function doUpdateCheck() {
     state.update = { ok: false, targets: {}, error: String(e.message || e) };
   } finally {
     state.updateBusy = false;
-    renderSettings();
+    refreshAfterUpdate();
   }
 }
 
@@ -2623,7 +2662,7 @@ async function startUpgrade(targetId) {
   if (r !== 0) return;
 
   state.upgrading = { targetId, name, log: [] };
-  renderSettings();
+  refreshAfterUpdate();
 
   // 订阅进度，结束后取消订阅
   let off = () => {};
@@ -2632,7 +2671,7 @@ async function startUpgrade(targetId) {
       if (!state.upgrading || d.targetId !== targetId) return;
       state.upgrading.log.push({ msg: d.msg, level: d.level });
       // 只重绘进度区，避免整卡重绘把滚动位置打掉
-      renderSettings();
+      refreshAfterUpdate();
     });
   } catch { /* ignore */ }
 
@@ -2661,7 +2700,7 @@ async function startUpgrade(targetId) {
   // 升级完重新探测 + 重新检查更新
   await detect();
   state.update = null;
-  renderSettings();
+  refreshAfterUpdate();
 }
 
 
@@ -2677,13 +2716,19 @@ function buildPromoCard() {
         本程序（YS pojia，DSH 破甲注入器）免费开源，全靠业余时间维护。
         如果它帮到你了，去仓库点个 Star —— 那是对作者最直接的鼓励，也让更多人能搜到它。
       </div>
-      <div class="promo-note">
-        仓库与群都只属于本项目，不是 Codex / Trae / WorkBuddy 的官方渠道。<br>
-        没有服务器：不联网、不上传你的数据。
+      <div class="repo-jump-label">项目仓库 · 选择后跳转</div>
+      <div class="repo-jump-list" id="repo-jump-list">
+        ${PROJECT_REPOS.map((r, i) => `
+          <button class="repo-jump${i === 0 ? " selected" : ""}" data-repo="${r.id}" type="button"
+            title="${escapeHTML(r.url)}">
+            <span class="repo-jump-n">${i + 1}</span>
+            <span class="repo-jump-text"><b>${escapeHTML(r.label)}</b><small>${escapeHTML(r.sub)}</small></span>
+            <span data-icon="repo"></span>
+          </button>`).join("")}
       </div>
       <div class="promo-actions">
-        <button class="btn sm star-btn" id="btn-star" type="button">
-          <span data-icon="star"></span><span>★ 去 GitHub 点 Star</span>
+        <button class="btn sm star-btn" id="btn-repo-go" type="button">
+          <span data-icon="repo"></span><span>跳转到选中仓库</span>
         </button>
         <button class="btn sm" id="btn-issue" type="button">
           <span data-icon="repo"></span><span>提 Issue / 报 Bug</span>
@@ -2700,9 +2745,37 @@ function buildPromoCard() {
       <div class="promo-url" id="qq-url" title="点击复制">${escapeHTML(LINKS.qqGroup)}</div>
     </div>`;
 
-  wireOpenButton(card.querySelector("#btn-star"), LINKS.repo, "fb-repo");
   wireOpenButton(card.querySelector("#btn-issue"), LINKS.issues, "fb-repo");
   wireOpenButton(card.querySelector("#btn-qq"), LINKS.qqGroup, "fb-repo");
+  // 仓库列表：点击只选中，高亮当前项
+  let selectedRepo = PROJECT_REPOS[0].id;
+  card.querySelectorAll("button[data-repo]").forEach((b) => {
+    b.addEventListener("click", () => {
+      selectedRepo = b.dataset.repo;
+      card.querySelectorAll("button[data-repo]").forEach((x) =>
+        x.classList.toggle("selected", x === b));
+    });
+  });
+  // 跳转按钮：打开当前选中的仓库
+  const goBtn = card.querySelector("#btn-repo-go");
+  if (goBtn) goBtn.addEventListener("click", async () => {
+    const r = PROJECT_REPOS.find((x) => x.id === selectedRepo);
+    if (!r) return;
+    const res = await openLink(r.url);
+    const fb = card.querySelector("#fb-repo");
+    if (!fb) return;
+    if (res === "opened") {
+      fb.className = "feedback ok";
+      fb.textContent = "已在浏览器中打开：" + r.sub;
+    } else if (res === "copied") {
+      fb.className = "feedback warn";
+      fb.textContent = "无法直接跳转，地址已复制，粘到浏览器即可打开：" + r.url;
+    } else {
+      fb.className = "feedback err";
+      fb.textContent = "跳转与复制都没成功，请手动复制：" + r.url;
+    }
+    setTimeout(() => { if (fb.textContent) { fb.className = "feedback"; fb.textContent = ""; } }, 6000);
+  });
 
   const copyBtn = card.querySelector("#btn-copy-repo");
   if (copyBtn) {

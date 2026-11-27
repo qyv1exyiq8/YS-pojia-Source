@@ -21,10 +21,10 @@
  *  DSH 有两条版本线
  * ═══════════════════════════════════════════════════════════════════════
  *
- *   app     注入器自身   resources/app/package.json        → 1.0.0
- *   载荷    ys-pojia     payloads/dsh-plugin/package.json  → 1.5.4
+ *   app     注入器自身   resources/app/package.json        → 1.0.1
+ *   载荷    ys-pojia     payloads/dsh-plugin/package.json  → 1.5.3
  *
- * 仓库 tag 跟的是**载荷**线。拿注入器 1.0.0 去比 tag v1.5.4 会永远显示
+ * 仓库 tag 跟的是**载荷**线。拿注入器 1.0.1 去比 tag v1.5.3 会永远显示
  * 「有新版」且下载物对不上。两条线分开返回，界面分别展示。
  *
  * ═══════════════════════════════════════════════════════════════════════
@@ -89,8 +89,8 @@ const TIMEOUT_MS = 8000;
 
 /**
  * 把版本串拆成可比较的数字段。
- * 支持 `1.0.0` / `v1.5.4` / `1.5.4-beta.2` / `0.2.2-rc.5`。
- * 预发布后缀单独处理：`1.5.4-rc.1` < `1.5.4`（semver 约定）。
+ * 支持 `1.0.0` / `v1.5.3` / `1.5.3-beta.2` / `0.2.2-rc.5`。
+ * 预发布后缀单独处理：`1.5.3-rc.1` < `1.5.3`（semver 约定）。
  */
 function parseVersion(raw) {
   const s = String(raw || "").trim().replace(/^v/i, "");
@@ -291,7 +291,8 @@ export async function checkUpdateFor(targetId, opts = {}) {
     out.tracks.payload = {
       current: local.payload,
       latest: remoteVer,
-      updateAvailable: cmp < 0,
+      // cmp > 0 表示远端版本比本地新，才有更新。
+      updateAvailable: cmp > 0,
       same: cmp === 0,
     };
   }
@@ -301,9 +302,10 @@ export async function checkUpdateFor(targetId, opts = {}) {
     out.tracks.app = {
       current: local.app,
       latest: remoteVer,
-      updateAvailable: cmp < 0,
+      // cmp > 0 表示远端比本地新，可升级；cmp < 0 表示本地更新。
+      updateAvailable: cmp > 0,
       same: cmp === 0,
-      localNewer: cmp > 0,
+      localNewer: cmp < 0,
     };
   }
 
