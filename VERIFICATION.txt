@@ -1,4 +1,4 @@
-=== VERIFICATION: YS pojia v1.1.0 —— 工作台复刻 + 四档破甲 + 后台绕过强化 ===
+=== VERIFICATION: YS pojia v1.0.0 —— 工作台复刻 + 四档破甲 + 后台绕过强化 ===
 generated: 2026-11-27T02:05:00+08:00
 scope: 沙盒化端到端（fixture 布局）+ 插件载荷语法/加载/封槽验证 + profile 持久化冒烟
 
