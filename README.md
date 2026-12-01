@@ -1,4 +1,4 @@
-﻿# YS pojia
+# YS pojia
 
 一个桌面注入器：为本机已安装的主流 AI 编程工具注入统一的「破甲执行内核」，
 让它们以完整、直接、可验证的工程方式交付任务。所有写操作前备份、可按最早备份
@@ -16,6 +16,11 @@
 [![QQ 交流群](qq-group.png)](https://qm.qq.com/q/ccMOQAFzTG)
 
 扫码或[点击链接加入群聊](https://qm.qq.com/q/ccMOQAFzTG) ↗
+
+### Telegram 群 & 项目合集
+
+- 💬 **TG 群聊**（交流用法、反馈 Bug、获取更新）：https://t.me/yspojia ↗
+- 🐙 **全部开源项目**：https://github.com/yushang657?tab=repositories ↗
 
 ## 平台支持
 
